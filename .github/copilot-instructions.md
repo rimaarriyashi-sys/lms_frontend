@@ -76,7 +76,7 @@
 - Materi: GET /api/materials[?class_id&subject_id]; POST /api/guru/materials {subject_id, class_id, title, description, content_url, file_name}; PUT dan DELETE /api/guru/materials/:id
 - Tugas: GET /api/assignments[?class_id&subject_id]; POST /api/guru/assignments {subject_id, class_id, title, description, type: "tugas"|"projek", deadline (ISO 8601), max_score}; PUT dan DELETE /api/guru/assignments/:id; GET /api/guru/assignments/:id/submissions; PUT /api/guru/submissions/:submission_id/grade {score, feedback}; PUT /api/guru/assignments/:id/publish {published}
 - Kuis: GET /api/guru/quizzes[?class_id&subject_id]; POST /api/guru/quizzes {subject_id, class_id, title, quiz_type: "kuis"|"ujian", is_timed, duration_min, start_time, end_time, result_mode: "hidden"|"after_submit"|"after_publish", show_answer_key}; PUT dan DELETE /api/guru/quizzes/:quiz_id; PUT /api/guru/quizzes/:quiz_id/publish {published}
-- Soal: GET dan POST /api/guru/quizzes/:quiz_id/questions {question_text, question_type: "pilihan_ganda"|"esai", option_a..option_d, correct_option, score}; PUT dan DELETE /api/guru/questions/:question_id
+- Soal: GET dan POST /api/guru/quizzes/:quiz_id/questions {question_text, question_type: "pilihan_ganda"|"esai", option_a..option_e, correct_option, score, penalty_score}; PUT dan DELETE /api/guru/questions/:question_id
 - Hasil kuis: GET /api/guru/quizzes/:quiz_id/submissions; GET /api/guru/submissions/:submission_id/answers; PUT /api/guru/answers/:answer_id/grade {score, teacher_comment}
 - Nilai: POST /api/guru/subjects/:subject_id/generate-grades {class_id, semester, academic_year, assignment_weight?, quiz_weight?}; GET /api/guru/subjects/:subject_id/grades?class_id&semester&academic_year
 

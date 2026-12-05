@@ -1,15 +1,31 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import EmptyState from "@/components/admin/EmptyState";
 import Modal from "@/components/admin/Modal";
 import PageHeader from "@/components/admin/PageHeader";
+import SearchInput from "@/components/admin/SearchInput";
 import TableSkeleton from "@/components/admin/TableSkeleton";
 import { apiFetch, apiFetchList } from "@/lib/api";
 import { majorFullName } from "@/lib/majors";
-import type { Class, Major, User } from "@/types";
+import type { Class, Major, Subject, User } from "@/types";
+
+type AssignmentFilter = "all" | "homeroom" | "subject";
+type StudentStatusFilter = "all" | "active" | "inactive";
+
+interface TeachingAssignment {
+  ID: number;
+  TeacherID: string;
+  Teacher?: User;
+  SubjectID: number;
+  Subject?: Subject;
+  ClassID: number;
+  Class?: Class;
+}
+
+const selectClassName =
+  "h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15";
 
 function EditIcon() {
   return (
@@ -52,6 +68,7 @@ export default function AdminMajorsPage() {
   const [classes, setClasses] = useState<Class[]>([]);
   const [students, setStudents] = useState<User[]>([]);
   const [teachers, setTeachers] = useState<User[]>([]);
+  const [teachingAssignments, setTeachingAssignments] = useState<TeachingAssignment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [pageError, setPageError] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -62,13 +79,18 @@ export default function AdminMajorsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [deletingMajor, setDeletingMajor] = useState<Major | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [selectedMajor, setSelectedMajor] = useState<Major | null>(null);
+  const [detailSearch, setDetailSearch] = useState("");
+  const [detailStatusFilter, setDetailStatusFilter] = useState<StudentStatusFilter>("all");
+  const [detailAssignmentFilter, setDetailAssignmentFilter] = useState<AssignmentFilter>("all");
 
   async function loadData() {
     setIsLoading(true);
-    const [majorsResult, classesResult, usersResult] = await Promise.allSettled([
+    const [majorsResult, classesResult, usersResult, teachingResult] = await Promise.allSettled([
       apiFetchList<Major>("/api/admin/majors"),
       apiFetchList<Class>("/api/admin/classes"),
       apiFetchList<User>("/api/admin/users"),
+      apiFetchList<TeachingAssignment>("/api/admin/teaching"),
     ]);
 
     const failures: string[] = [];
@@ -82,6 +104,8 @@ export default function AdminMajorsPage() {
     } else {
       failures.push(getErrorMessage(usersResult.reason, "Data siswa gagal dimuat."));
     }
+    if (teachingResult.status === "fulfilled") setTeachingAssignments(teachingResult.value);
+    else failures.push(getErrorMessage(teachingResult.reason, "Data penugasan guru gagal dimuat."));
 
     setPageError(failures.join(" "));
     setIsLoading(false);
@@ -109,6 +133,34 @@ export default function AdminMajorsPage() {
       return { major, classCount: majorClasses.length, studentCount, homeroomCount };
     });
   }, [classes, majors, students]);
+  const selectedMajorClasses = selectedMajor
+    ? classes.filter((schoolClass) => schoolClass.MajorID === selectedMajor.ID)
+      .sort((left, right) => left.ClassName.localeCompare(right.ClassName, "id"))
+    : [];
+  const selectedMajorClassIds = new Set(selectedMajorClasses.map((schoolClass) => schoolClass.ID));
+  const selectedMajorStudents = students.filter((student) =>
+    student.ClassID != null && selectedMajorClassIds.has(student.ClassID),
+  );
+  const normalizedDetailSearch = detailSearch.trim().toLocaleLowerCase();
+  const filteredMajorStudents = selectedMajorStudents.filter((student) => {
+    const matchesSearch = student.Name.toLocaleLowerCase().includes(normalizedDetailSearch) ||
+      student.Email.toLocaleLowerCase().includes(normalizedDetailSearch) ||
+      (student.NIS ?? "").toLocaleLowerCase().includes(normalizedDetailSearch);
+    return matchesSearch && detailStatusFilter !== "inactive";
+  });
+  const selectedMajorAssignments = teachingAssignments.filter((assignment) =>
+    selectedMajorClassIds.has(assignment.ClassID),
+  );
+  const selectedMajorHomeroomTeachers = selectedMajorClasses.filter((schoolClass) =>
+    Boolean(schoolClass.HomeroomTeacherID),
+  );
+
+  function openMajorDetail(major: Major) {
+    setSelectedMajor(major);
+    setDetailSearch("");
+    setDetailStatusFilter("all");
+    setDetailAssignmentFilter("all");
+  }
 
   function openAddModal() {
     setEditingMajor(null);
@@ -204,15 +256,15 @@ export default function AdminMajorsPage() {
       )}
 
       {isLoading ? (
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }, (_, index) => (
-            <div className="rounded-lg border border-line bg-white p-5" key={index}>
+            <div className="rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-ink/5" key={index}>
               <TableSkeleton columns={2} rows={3} />
             </div>
           ))}
         </section>
       ) : majors.length === 0 ? (
-        <section className="rounded-lg border border-line bg-white">
+        <section className="rounded-2xl border border-line/80 bg-white shadow-sm shadow-ink/5">
           <EmptyState
             description="Tambahkan jurusan untuk mulai mengelola kelas dan data akademik sekolah."
             icon={<MajorIcon />}
@@ -220,23 +272,30 @@ export default function AdminMajorsPage() {
           />
         </section>
       ) : (
-        <section aria-label="Daftar jurusan" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <section aria-label="Daftar jurusan" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {studentsByMajor.map(({ major, classCount, studentCount, homeroomCount }) => (
             <article
-              className="group relative overflow-hidden rounded-lg border border-line bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-[0_14px_34px_-24px_rgba(17,17,17,0.35)]"
+              className="group relative overflow-hidden rounded-2xl border border-line/80 bg-gradient-to-br from-white via-white to-brand/5 shadow-sm shadow-ink/5 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-[0_14px_34px_-24px_rgba(17,17,17,0.35)] motion-reduce:transform-none motion-reduce:transition-none"
               key={major.ID}
             >
-              <Link
-                aria-label={`Lihat kelas jurusan ${major.MajorName}`}
-                className="absolute inset-0 z-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                href={`/admin/classes?jurusan=${major.ID}`}
-              />
-              <div className="pointer-events-none relative z-10 flex h-full flex-col p-5">
+              <div className="relative z-10 flex h-full flex-col p-5">
                 <div className="flex items-start justify-between gap-4">
                   <span className="inline-flex min-h-8 items-center rounded-md bg-brand px-2.5 py-1 text-xs font-bold tracking-wide text-white">
                     {major.MajorName}
                   </span>
-                  <div className="pointer-events-auto flex shrink-0 gap-1.5">
+                  <div className="flex shrink-0 gap-1.5">
+                    <button
+                      aria-label={`Lihat detail jurusan ${major.MajorName}`}
+                      className="grid size-9 place-items-center rounded-lg border border-brand/30 bg-white text-brand-dark transition-colors hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                      onClick={() => openMajorDetail(major)}
+                      title="Lihat detail jurusan"
+                      type="button"
+                    >
+                      <svg aria-hidden="true" className="size-[17px]" fill="none" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.7" />
+                        <path d="M12 11v5M12 8h.01" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
+                      </svg>
+                    </button>
                     <button
                       aria-label={`Edit jurusan ${major.MajorName}`}
                       className="grid size-9 place-items-center rounded-lg border border-line bg-white text-muted transition-colors hover:border-brand/40 hover:bg-brand/5 hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
@@ -285,11 +344,165 @@ export default function AdminMajorsPage() {
                     </p>
                   </div>
                 </div>
-                <span className="sr-only">Klik untuk melihat daftar kelas</span>
+                <button
+                  className="mt-4 min-h-10 w-full rounded-lg border border-brand/30 text-sm font-semibold text-brand-dark transition hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  onClick={() => openMajorDetail(major)}
+                  type="button"
+                >
+                  Lihat Detail Jurusan
+                </button>
               </div>
             </article>
           ))}
         </section>
+      )}
+
+      {selectedMajor && (
+        <Modal
+          maxWidth="max-w-5xl"
+          onClose={() => setSelectedMajor(null)}
+          title={`Detail Jurusan ${selectedMajor.MajorName}`}
+        >
+          <div className="mt-6 max-h-[calc(100dvh-12rem)] space-y-6 overflow-y-auto overscroll-contain pr-1">
+            <section className="rounded-2xl border border-line/70 bg-gradient-to-br from-surface to-brand/5 p-5 sm:p-6">
+              <p className="text-sm text-brand">{selectedMajor.MajorName}</p>
+              <h3 className="mt-1 font-[family-name:var(--font-fraunces)] text-xl font-semibold text-ink sm:text-2xl">
+                {majorFullName(selectedMajor.MajorName)}
+              </h3>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {[
+                  { label: "Jumlah kelas", value: selectedMajorClasses.length },
+                  { label: "Jumlah siswa", value: selectedMajorStudents.length },
+                  { label: "Wali kelas terisi", value: `${selectedMajorHomeroomTeachers.length}/${selectedMajorClasses.length}` },
+                  { label: "Pengampu mapel", value: selectedMajorAssignments.length },
+                ].map((item) => (
+                  <article className="rounded-lg border border-line bg-white p-3" key={item.label}>
+                    <p className="text-xs text-muted">{item.label}</p>
+                    <p className="mt-1 text-xl font-semibold tabular-nums text-ink">{item.value}</p>
+                  </article>
+                ))}
+              </div>
+              <p className="mt-4 border-t border-line pt-3 text-sm text-muted">
+                Kepala Program: <span className="font-semibold text-ink">
+                  {selectedMajor.HeadTeacher?.Name ??
+                    teachers.find((teacher) => teacher.ID === selectedMajor.HeadTeacherID)?.Name ??
+                    "Belum ditentukan"}
+                </span>
+              </p>
+            </section>
+
+            <section>
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div>
+                  <h3 className="text-base font-semibold text-ink">Kelas & Wali Kelas</h3>
+                  <p className="mt-1 text-sm text-muted">Ringkasan kelas yang terdaftar pada jurusan ini.</p>
+                </div>
+                <label className="block w-full sm:w-56">
+                  <span className="sr-only">Filter jenis penugasan</span>
+                  <select className={selectClassName} onChange={(event) => setDetailAssignmentFilter(event.target.value as AssignmentFilter)} value={detailAssignmentFilter}>
+                    <option value="all">Semua penugasan</option>
+                    <option value="homeroom">Wali kelas</option>
+                    <option value="subject">Guru mata pelajaran</option>
+                  </select>
+                </label>
+              </div>
+              {selectedMajorClasses.length === 0 ? (
+                <p className="mt-3 rounded-lg border border-dashed border-line p-5 text-center text-sm text-muted">Belum ada kelas di jurusan ini.</p>
+              ) : (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {selectedMajorClasses.map((schoolClass) => {
+                    const homeroomTeacher = schoolClass.HomeroomTeacher?.Name ??
+                      teachers.find((teacher) => teacher.ID === schoolClass.HomeroomTeacherID)?.Name;
+                    const classAssignments = selectedMajorAssignments.filter((assignment) =>
+                      assignment.ClassID === schoolClass.ID,
+                    );
+
+                    return (
+                      <article className="rounded-lg border border-line bg-white p-4" key={schoolClass.ID}>
+                        <div className="flex items-start justify-between gap-2">
+                          <h4 className="font-semibold text-ink">{schoolClass.ClassName}</h4>
+                          <span className="rounded-md bg-brand/10 px-2 py-1 text-xs font-semibold text-brand-dark">
+                            {students.filter((student) => student.ClassID === schoolClass.ID).length} siswa
+                          </span>
+                        </div>
+                        {detailAssignmentFilter !== "subject" && (
+                          <p className="mt-3 text-sm text-muted">
+                            Wali kelas: <span className="font-medium text-ink">{homeroomTeacher ?? "Belum ditentukan"}</span>
+                          </p>
+                        )}
+                        {detailAssignmentFilter !== "homeroom" && (
+                          <div className="mt-3 border-t border-line pt-3">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Guru mata pelajaran</p>
+                            {classAssignments.length > 0 ? (
+                              <ul className="mt-2 space-y-2">
+                                {classAssignments.map((assignment) => (
+                                  <li className="flex justify-between gap-2 text-xs" key={assignment.ID}>
+                                    <span className="text-ink">{assignment.Subject?.SubjectName ?? `Mapel #${assignment.SubjectID}`}</span>
+                                    <span className="text-right text-muted">
+                                      {assignment.Teacher?.Name ?? teachers.find((teacher) => teacher.ID === assignment.TeacherID)?.Name ?? "-"}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : <p className="mt-2 text-xs text-muted">Belum ada penugasan mapel.</p>}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section>
+              <div>
+                <h3 className="text-base font-semibold text-ink">Siswa Terdaftar</h3>
+                <p className="mt-1 text-sm text-muted">Cari siswa pada seluruh kelas di jurusan ini.</p>
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px]">
+                <SearchInput label="Cari siswa di jurusan" onChange={setDetailSearch} placeholder="Cari nama, email, atau NIS..." value={detailSearch} />
+                <label>
+                  <span className="sr-only">Filter status siswa</span>
+                  <select className={selectClassName} onChange={(event) => setDetailStatusFilter(event.target.value as StudentStatusFilter)} value={detailStatusFilter}>
+                    <option value="all">Semua status</option>
+                    <option value="active">Aktif</option>
+                    <option value="inactive">Nonaktif</option>
+                  </select>
+                </label>
+              </div>
+              <p className="mt-2 text-xs text-muted">Status siswa belum disediakan API; akun tanpa status ditampilkan sebagai Aktif.</p>
+              <div className="mt-3 overflow-x-auto rounded-lg border border-line">
+                {filteredMajorStudents.length === 0 ? (
+                  <p className="p-5 text-center text-sm text-muted">
+                    {detailStatusFilter === "inactive" ? "Tidak ada data status nonaktif dari API." : "Tidak ada siswa yang cocok dengan pencarian."}
+                  </p>
+                ) : (
+                  <table className="w-full min-w-[650px] text-left">
+                    <thead className="bg-gradient-to-r from-brand/10 via-brand/5 to-surface">
+                      <tr className="text-xs font-semibold uppercase tracking-wide text-muted">
+                        <th className="px-4 py-3">Nama</th><th className="px-4 py-3">NIS</th><th className="px-4 py-3">Kelas</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {filteredMajorStudents.map((student) => (
+                        <tr className="transition-colors hover:bg-brand/5" key={student.ID}>
+                          <td className="px-4 py-3 text-sm font-medium text-ink">{student.Name}</td>
+                          <td className="px-4 py-3 text-sm text-muted">{student.NIS ?? "-"}</td>
+                          <td className="px-4 py-3 text-sm text-ink">{selectedMajorClasses.find((schoolClass) => schoolClass.ID === student.ClassID)?.ClassName ?? "-"}</td>
+                          <td className="px-4 py-3 text-sm text-muted">{student.Email}</td>
+                          <td className="px-4 py-3"><span className="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand-dark">Aktif</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </section>
+            <div className="flex justify-end border-t border-line pt-4">
+              <button className="min-h-10 rounded-lg border border-line px-4 text-sm font-semibold text-ink hover:bg-surface" onClick={() => setSelectedMajor(null)} type="button">Tutup detail</button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {isModalOpen && (

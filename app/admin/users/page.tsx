@@ -422,7 +422,7 @@ export default function AdminUsersPage() {
         </p>
       )}
 
-      <section className="overflow-hidden rounded-xl border border-line bg-white">
+      <section className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm shadow-ink/5">
         <div className="space-y-4 border-b border-line p-4 sm:p-5">
           <div aria-label="Filter akun berdasarkan role" className="flex flex-wrap gap-2">
             <button
@@ -479,7 +479,7 @@ export default function AdminUsersPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-left">
-              <thead className="bg-surface/80">
+              <thead className="bg-gradient-to-r from-brand/10 via-brand/5 to-surface">
                 <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                   <th className="px-5 py-3.5">Nama</th>
                   <th className="px-5 py-3.5">Email</th>
@@ -497,7 +497,7 @@ export default function AdminUsersPage() {
                       : "-";
 
                   return (
-                    <tr className="transition-colors hover:bg-surface/50" key={user.ID}>
+                    <tr className="transition-colors hover:bg-brand/5" key={user.ID}>
                       <td className="px-5 py-4 text-sm font-medium text-ink">{user.Name}</td>
                       <td className="px-5 py-4 text-sm text-muted">{user.Email}</td>
                       <td className="px-5 py-4">

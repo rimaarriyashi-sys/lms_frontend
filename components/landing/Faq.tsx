@@ -49,9 +49,9 @@ export default function Faq() {
           </p>
         </div>
 
-        <div className="divide-y divide-line border-y border-line">
+        <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white shadow-[0_14px_40px_-32px_rgba(17,17,17,0.24)]">
           {questions.map((item) => (
-            <details className="group py-4 sm:py-5" key={item.question}>
+            <details className="group px-5 py-4 transition-colors open:bg-surface/60 sm:px-6 sm:py-5" key={item.question}>
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-ink marker:hidden focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand sm:text-base [&::-webkit-details-marker]:hidden">
                 {item.question}
                 <svg

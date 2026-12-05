@@ -12,7 +12,7 @@ const links = [
 
 export default function Footer({ onOpenLogin }: FooterProps) {
   return (
-    <footer className="bg-ink text-white">
+    <footer className="nx-site-footer bg-ink text-white">
       <div className="mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1.3fr_0.8fr_0.9fr] md:gap-12 md:py-14">
         <div>
           <a

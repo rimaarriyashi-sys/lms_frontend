@@ -170,7 +170,7 @@ export default function AdminStudentsPage() {
         </p>
       )}
 
-      <section className="overflow-hidden rounded-lg border border-line bg-white">
+      <section className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm shadow-ink/5">
         <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 xl:grid-cols-[minmax(240px,1fr)_220px_250px] sm:p-5">
           <SearchInput
             label="Cari nama atau NIS"
@@ -221,7 +221,7 @@ export default function AdminStudentsPage() {
           </label>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/50 px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/80 bg-gradient-to-r from-brand/5 via-surface to-white px-4 py-3 sm:px-5">
           <p className="text-sm font-semibold text-ink">
             {filteredRows.length.toLocaleString("id-ID")} siswa
             <span className="mx-2 text-muted" aria-hidden="true">·</span>
@@ -241,7 +241,7 @@ export default function AdminStudentsPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-left">
-              <thead className="bg-surface/80">
+              <thead className="bg-gradient-to-r from-brand/10 via-brand/5 to-surface">
                 <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                   <th className="px-5 py-3.5">Nama</th>
                   <th className="px-5 py-3.5">NIS</th>
@@ -251,7 +251,7 @@ export default function AdminStudentsPage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {visibleRows.map(({ student, className, majorName }) => (
-                  <tr className="transition-colors hover:bg-surface/50" key={student.ID}>
+                  <tr className="transition-colors hover:bg-brand/5" key={student.ID}>
                     <td className="px-5 py-4">
                       <p className="text-sm font-semibold text-ink">{student.Name}</p>
                       <p className="mt-0.5 text-xs text-muted">{student.Email}</p>

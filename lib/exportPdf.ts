@@ -3,6 +3,8 @@ interface ExportTablePdfOptions {
   fileName: string;
   columns: string[];
   rows: string[][];
+  subtitle?: string;
+  notice?: string;
 }
 
 export async function exportTablePdf({
@@ -10,6 +12,8 @@ export async function exportTablePdf({
   fileName,
   columns,
   rows,
+  subtitle,
+  notice,
 }: ExportTablePdfOptions): Promise<void> {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
@@ -45,7 +49,7 @@ export async function exportTablePdf({
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(75, 71, 78);
-  doc.text("NexaEdu | Tahun Ajaran 2026/2027", 14, 46);
+  doc.text(subtitle ?? "NexaEdu | Tahun Ajaran 2026/2027", 14, 46);
   const printedAt = new Intl.DateTimeFormat("id-ID", {
     dateStyle: "long",
     timeStyle: "short",
@@ -53,8 +57,16 @@ export async function exportTablePdf({
   doc.setTextColor(107, 102, 112);
   doc.text(`Dicetak: ${printedAt}`, 14, 52);
 
+  const noticeLines = notice ? doc.splitTextToSize(notice, pageWidth - 28) : [];
+  if (noticeLines.length > 0) {
+    doc.setFontSize(8);
+    doc.setTextColor(75, 71, 78);
+    doc.text(noticeLines, 14, 58);
+  }
+
+  const tableStartY = noticeLines.length > 0 ? 58 + noticeLines.length * 4 + 3 : 59;
   autoTable(doc, {
-    startY: 59,
+    startY: tableStartY,
     head: [columns],
     body: rows,
     margin: { top: 15, right: 14, bottom: 18, left: 14 },

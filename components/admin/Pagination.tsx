@@ -31,12 +31,12 @@ export default function Pagination({
   const start = total === 0 ? 0 : (currentPage - 1) * safePageSize + 1;
   const end = Math.min(currentPage * safePageSize, total);
   const buttonClass =
-    "grid size-9 place-items-center rounded-lg border border-line text-sm text-ink transition-colors hover:border-brand/40 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40";
+    "grid size-10 place-items-center rounded-xl border border-line bg-white text-sm font-medium text-ink shadow-sm transition-colors hover:border-brand/40 hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none";
 
   return (
     <nav
       aria-label="Navigasi halaman"
-      className="flex flex-col gap-3 border-t border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3 border-t border-line/80 bg-surface/40 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
     >
       <p className="text-xs text-muted sm:text-sm">
         Menampilkan {start}–{end} dari {total.toLocaleString("id-ID")}
@@ -62,7 +62,7 @@ export default function Pagination({
             <button
               aria-current={item === currentPage ? "page" : undefined}
               aria-label={`Halaman ${item}`}
-              className={`${buttonClass} ${item === currentPage ? "border-brand bg-brand text-white hover:bg-brand-dark" : ""}`}
+              className={`${buttonClass} ${item === currentPage ? "border-brand bg-brand text-white hover:border-brand-dark hover:bg-brand-dark" : ""}`}
               key={item}
               onClick={() => onPageChange(item)}
               type="button"

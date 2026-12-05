@@ -47,7 +47,7 @@ function DownloadIcon() {
 
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
-    <article className="rounded-xl border border-line bg-white p-5 shadow-sm">
+    <article className="rounded-2xl border border-line/80 bg-white p-6 shadow-sm shadow-brand/5 transition-shadow hover:shadow-md motion-reduce:transition-none">
       <p className="text-sm text-muted">{label}</p>
       <p className="mt-2 text-2xl font-semibold text-ink">{value}</p>
     </article>
@@ -158,9 +158,23 @@ export default function GuruAssignmentSubmissionsPage() {
 
   const assignment: AssignmentItem | null = response?.assignment ?? null;
   const published = Boolean(assignment?.GradesPublished);
+  const [isDownloadingAttachment, setIsDownloadingAttachment] = useState(false);
+
+  async function handleDownloadAttachment() {
+    if (!assignment?.AttachmentURL) return;
+    setPageError("");
+    setIsDownloadingAttachment(true);
+    try {
+      await downloadFile(assignment.AttachmentURL, assignment.AttachmentName || "lampiran");
+    } catch (error) {
+      setPageError(getErrorMessage(error, "Lampiran tugas gagal diunduh."));
+    } finally {
+      setIsDownloadingAttachment(false);
+    }
+  }
 
   return (
-    <div className="mx-auto max-w-[1440px]">
+    <div className="relative mx-auto max-w-[1440px]">
       {isLoading && !response ? (
         <>
           <div className="mb-6">
@@ -170,7 +184,7 @@ export default function GuruAssignmentSubmissionsPage() {
           <div className="mb-6 grid gap-4 sm:grid-cols-3">
             {Array.from({ length: 3 }, (_, index) => <div key={index} className="motion-safe:animate-pulse h-24 rounded-xl border border-line bg-white" />)}
           </div>
-          <section className="rounded-lg border border-line bg-white p-5"><TableSkeleton columns={8} rows={8} /></section>
+          <section className="rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-brand/5 sm:p-6"><TableSkeleton columns={8} rows={8} /></section>
         </>
       ) : !response ? (
         <>
@@ -180,7 +194,7 @@ export default function GuruAssignmentSubmissionsPage() {
             title="Pengumpulan Tugas"
           />
           {pageError && <p className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{pageError}</p>}
-          <div className="rounded-lg border border-line bg-white">
+          <div className="rounded-2xl border border-line/80 bg-white shadow-sm shadow-brand/5">
             <EmptyState
               description="Data tugas dan pengumpulan belum dapat ditampilkan."
               icon={<AssignmentIcon />}
@@ -204,10 +218,39 @@ export default function GuruAssignmentSubmissionsPage() {
                 {published ? "Sembunyikan Nilai" : "Publikasikan Nilai"}
               </button>
             )}
-            description={`Tenggat: ${formatDate(assignment?.Deadline)} · ${assignment?.Type === "projek" ? "Projek" : "Tugas"}`}
+            description={`Petunjuk pengerjaan: ${assignment?.Description?.trim() || "Tidak ada petunjuk pengerjaan."}`}
             eyebrow="Pengumpulan dan penilaian"
             title={assignment?.Title ?? "Pengumpulan Tugas"}
           />
+
+          <p className="-mt-5 mb-5 text-sm text-muted">
+            Tenggat: {formatDate(assignment?.Deadline)} · {assignment?.Type === "projek" ? "Projek" : "Tugas"}
+          </p>
+
+          {assignment?.AttachmentURL && (
+            <section aria-label="Lampiran tugas" className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-brand/5 sm:p-6">
+              <div className="flex min-w-0 items-center gap-3">
+                <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand-dark">
+                  <svg className="size-5" fill="none" viewBox="0 0 24 24">
+                    <path d="m8 12.5 6.1-6.1a3 3 0 0 1 4.2 4.2l-8.5 8.5a5 5 0 0 1-7.1-7.1l8.5-8.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" />
+                  </svg>
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold text-ink">Lampiran</h2>
+                  <p className="truncate text-sm text-muted">{assignment.AttachmentName || "Lampiran tugas"}</p>
+                </div>
+              </div>
+              <button
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm shadow-brand/20 transition-all hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-wait disabled:opacity-60"
+                disabled={isDownloadingAttachment}
+                onClick={() => void handleDownloadAttachment()}
+                type="button"
+              >
+                <DownloadIcon />
+                {isDownloadingAttachment ? "Mengunduh..." : "Unduh"}
+              </button>
+            </section>
+          )}
 
           {pageError && <p className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{pageError}</p>}
 
@@ -226,7 +269,7 @@ export default function GuruAssignmentSubmissionsPage() {
             <SummaryCard label="Sudah Dinilai" value={response.summary.graded} />
           </section>
 
-          <section className="overflow-hidden rounded-lg border border-line bg-white">
+          <section className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm shadow-brand/5">
             {isLoading ? (
               <div className="p-5"><TableSkeleton columns={8} rows={8} /></div>
             ) : response.data.length === 0 ? (
@@ -238,7 +281,7 @@ export default function GuruAssignmentSubmissionsPage() {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1320px] border-collapse text-left">
-                  <thead className="bg-surface/80">
+                  <thead className="bg-brand/[0.06]">
                     <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                       <th className="px-5 py-3.5">Nama</th>
                       <th className="px-5 py-3.5">NIS</th>
@@ -268,7 +311,7 @@ export default function GuruAssignmentSubmissionsPage() {
                             : "bg-surface text-ink";
 
                       return (
-                        <tr className="transition-colors hover:bg-surface/50" key={submission.student_id}>
+                        <tr className="transition-colors hover:bg-brand/[0.04]" key={submission.student_id}>
                           <td className="px-5 py-4 text-sm font-semibold text-ink">{submission.student_name}</td>
                           <td className="px-5 py-4 text-sm text-ink">{submission.student_nis || "-"}</td>
                           <td className="px-5 py-4">
@@ -297,7 +340,7 @@ export default function GuruAssignmentSubmissionsPage() {
                           <td className="px-5 py-4 text-right">
                             {submission.submitted && submission.submission_id != null ? (
                               <button
-                                className="inline-flex min-h-9 items-center justify-center rounded-lg bg-brand px-3 text-xs font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                                className="inline-flex min-h-9 items-center justify-center rounded-xl bg-brand px-3 text-xs font-semibold text-white shadow-sm shadow-brand/20 transition-colors hover:bg-brand-dark motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                                 onClick={() => openGradeModal(submission)}
                                 type="button"
                               >
@@ -326,7 +369,7 @@ export default function GuruAssignmentSubmissionsPage() {
         >
           <form className="mt-6 space-y-4" onSubmit={(event) => void handleGradeSubmit(event)}>
             {gradeError && <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{gradeError}</p>}
-            <div className="rounded-lg bg-surface px-4 py-3">
+            <div className="rounded-xl border border-line/70 bg-surface/70 px-4 py-3">
               <p className="text-sm font-semibold text-ink">{gradingSubmission.student_name}</p>
               {gradingSubmission.note && <p className="mt-2 whitespace-pre-wrap text-sm text-muted">{gradingSubmission.note}</p>}
             </div>
@@ -334,7 +377,7 @@ export default function GuruAssignmentSubmissionsPage() {
               <span className="mb-1.5 block text-sm font-medium text-ink">Nilai (0–{assignment?.MaxScore})</span>
               <input
                 autoFocus
-                className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                 disabled={isSavingGrade}
                 max={assignment?.MaxScore}
                 min="0"
@@ -348,7 +391,7 @@ export default function GuruAssignmentSubmissionsPage() {
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-ink">Umpan balik</span>
               <textarea
-                className="min-h-24 w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/75 focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className="min-h-24 w-full rounded-xl border border-line/80 bg-surface/50 px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted/75 focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                 disabled={isSavingGrade}
                 onChange={(event) => setGradeForm((current) => ({ ...current, feedback: event.target.value }))}
                 value={gradeForm.feedback}
@@ -364,7 +407,7 @@ export default function GuruAssignmentSubmissionsPage() {
                 Batal
               </button>
               <button
-                className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 rounded-xl bg-brand px-5 text-sm font-semibold text-white shadow-sm shadow-brand/20 transition-all hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={isSavingGrade}
                 type="submit"
               >
@@ -399,7 +442,7 @@ export default function GuruAssignmentSubmissionsPage() {
                 Batal
               </button>
               <button
-                className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 rounded-xl bg-brand px-5 text-sm font-semibold text-white shadow-sm shadow-brand/20 transition-all hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={isPublishing}
                 onClick={() => void handlePublishToggle()}
                 type="button"

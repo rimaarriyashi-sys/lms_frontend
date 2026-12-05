@@ -17,13 +17,13 @@ export default function Majors() {
           </p>
         </div>
 
-        <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:mt-12 lg:grid-cols-3 lg:gap-4">
+        <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:mt-12 lg:grid-cols-3 lg:gap-5">
           {MAJORS.map((major) => (
             <article
-              className="flex min-h-[222px] flex-col rounded-2xl border border-line bg-white p-5 transition-colors hover:border-brand/40 sm:p-6"
+              className="flex min-h-[222px] flex-col rounded-2xl border border-line bg-white p-5 shadow-[0_14px_40px_-32px_rgba(17,17,17,0.28)] transition duration-200 hover:-translate-y-1 hover:border-brand/35 hover:shadow-[0_18px_44px_-30px_rgba(152,107,149,0.32)] motion-reduce:transform-none motion-reduce:transition-none sm:p-6"
               key={major.code}
             >
-              <span className="inline-flex self-start rounded-md bg-brand px-2.5 py-1 font-mono text-xs font-bold text-white">
+              <span className="inline-flex self-start rounded-lg bg-brand px-3 shadow-[0_8px_18px_-12px_rgba(152,107,149,0.6)] py-1 font-mono text-xs font-bold text-white">
                 {major.code}
               </span>
               <h3 className="mt-4 text-base font-semibold leading-6 text-ink sm:text-lg">
@@ -32,7 +32,7 @@ export default function Majors() {
               <p className="mt-2 flex-1 text-sm leading-6 text-muted">
                 {major.description}
               </p>
-              <p className="mt-5 border-t border-line pt-3 text-xs font-medium text-muted">
+              <p className="mt-5 border-t border-line/80 pt-3 text-xs font-medium text-muted">
                 Kelas X, XI, XII <span aria-hidden="true">·</span> 6 rombel
               </p>
             </article>

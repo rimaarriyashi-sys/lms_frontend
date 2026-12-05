@@ -14,12 +14,12 @@ export default function EmptyState({
   description,
 }: EmptyStateProps) {
   return (
-    <div className="flex min-h-52 flex-col items-center justify-center px-6 py-10 text-center">
-      <span className="grid size-12 place-items-center rounded-xl bg-brand/10 text-brand">
+    <div className="flex min-h-56 flex-col items-center justify-center px-6 py-12 text-center sm:px-10">
+      <span className="grid size-14 place-items-center rounded-2xl border border-brand/10 bg-brand/10 text-brand shadow-sm">
         {icon}
       </span>
-      <h2 className="mt-4 text-base font-semibold text-ink">{title}</h2>
-      <p className="mt-1 max-w-sm text-sm leading-6 text-muted">{description}</p>
+      <h2 className="mt-5 text-lg font-semibold tracking-tight text-ink">{title}</h2>
+      <p className="mt-2 max-w-md text-sm leading-6 text-muted">{description}</p>
     </div>
   );
 }

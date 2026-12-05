@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import EmptyState from "@/components/admin/EmptyState";
 import Modal from "@/components/admin/Modal";
 import PageHeader from "@/components/admin/PageHeader";
@@ -9,7 +10,7 @@ import SearchInput from "@/components/admin/SearchInput";
 import TableSkeleton from "@/components/admin/TableSkeleton";
 import { apiFetch, apiFetchList } from "@/lib/api";
 import { exportTablePdf } from "@/lib/exportPdf";
-import type { GradeRow, GenerateGradesResponse, TeachingItem } from "@/types/types/learning";
+import type { AssignmentItem, GradeRow, GenerateGradesResponse, QuizItem, TeachingItem } from "@/types/types/learning";
 
 interface TeachingOption {
   key: string;
@@ -54,13 +55,20 @@ function GradeIcon() {
   );
 }
 
-export default function GuruGradesPage() {
+function GuruGradesContent() {
+  const searchParams = useSearchParams();
   const [teaching, setTeaching] = useState<TeachingItem[]>([]);
   const [teachingKey, setTeachingKey] = useState("");
   const [semester, setSemester] = useState<Semester>("Ganjil");
   const [academicYear, setAcademicYear] = useState("2026/2027");
-  const [assignmentWeight, setAssignmentWeight] = useState("50");
-  const [quizWeight, setQuizWeight] = useState("50");
+  const [assignmentWeight, setAssignmentWeight] = useState("40");
+  const [quizWeight, setQuizWeight] = useState("60");
+  const [sampleAssignmentAverage, setSampleAssignmentAverage] = useState("80");
+  const [sampleQuizAverage, setSampleQuizAverage] = useState("90");
+  const [componentCounts, setComponentCounts] = useState<{ assignments: number; quizzes: number } | null>(null);
+  const [isLoadingComponents, setIsLoadingComponents] = useState(false);
+  const [componentError, setComponentError] = useState("");
+  const [isCalculationInfoOpen, setIsCalculationInfoOpen] = useState(false);
   const [grades, setGrades] = useState<GradeRow[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -71,6 +79,10 @@ export default function GuruGradesPage() {
   const [generateError, setGenerateError] = useState("");
   const [isGenerateConfirmationOpen, setIsGenerateConfirmationOpen] = useState(false);
   const requestId = useRef(0);
+  const componentRequestId = useRef(0);
+  const requestedClassId = searchParams.get("class_id");
+  const requestedSubjectId = searchParams.get("subject_id");
+  const hasRequestedTeaching = requestedClassId !== null && requestedSubjectId !== null;
 
   useEffect(() => {
     let isMounted = true;
@@ -80,7 +92,11 @@ export default function GuruGradesPage() {
         const result = await apiFetchList<TeachingItem>("/api/guru/teaching");
         if (isMounted) {
           setTeaching(result);
-          if (result.length > 0) setTeachingKey(`${result[0].SubjectID}:${result[0].ClassID}`);
+          if (hasRequestedTeaching) {
+            setTeachingKey(`${requestedSubjectId}:${requestedClassId}`);
+          } else if (result.length > 0) {
+            setTeachingKey(`${result[0].SubjectID}:${result[0].ClassID}`);
+          }
         }
       } catch (error) {
         if (isMounted) setPageError(getErrorMessage(error, "Daftar kelas dan mata pelajaran gagal dimuat."));
@@ -93,7 +109,7 @@ export default function GuruGradesPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [hasRequestedTeaching, requestedClassId, requestedSubjectId]);
 
   const teachingOptions = useMemo(() => {
     const options = new Map<string, TeachingOption>();
@@ -114,6 +130,38 @@ export default function GuruGradesPage() {
   }, [teaching]);
 
   const selectedTeaching = teachingOptions.find((option) => option.key === teachingKey) ?? null;
+
+  useEffect(() => {
+    const currentRequestId = ++componentRequestId.current;
+    if (!selectedTeaching) return;
+
+    const query = new URLSearchParams({
+      class_id: String(selectedTeaching.classId),
+      subject_id: String(selectedTeaching.subjectId),
+    });
+    void Promise.resolve().then(() => {
+      if (currentRequestId !== componentRequestId.current) return null;
+      setComponentCounts(null);
+      setComponentError("");
+      setIsLoadingComponents(true);
+      return Promise.all([
+        apiFetchList<AssignmentItem>(`/api/assignments?${query.toString()}`),
+        apiFetchList<QuizItem>(`/api/guru/quizzes?${query.toString()}`),
+      ]);
+    }).then((result) => {
+      if (!result) return;
+      const [assignments, quizzes] = result;
+      if (currentRequestId === componentRequestId.current) {
+        setComponentCounts({ assignments: assignments.length, quizzes: quizzes.length });
+      }
+    }).catch((error: unknown) => {
+      if (currentRequestId === componentRequestId.current) {
+        setComponentError(getErrorMessage(error, "Jumlah tugas dan kuis gagal dimuat."));
+      }
+    }).finally(() => {
+      if (currentRequestId === componentRequestId.current) setIsLoadingComponents(false);
+    });
+  }, [selectedTeaching]);
 
   const loadGrades = useCallback(async (option: TeachingOption, selectedSemester: Semester, selectedYear: string) => {
     const currentRequestId = ++requestId.current;
@@ -152,6 +200,8 @@ export default function GuruGradesPage() {
   const visibleGrades = filteredGrades.slice((safePage - 1) * pageSize, safePage * pageSize);
   const weightsSummary = selectedWeights();
   const totalWeight = weightsSummary ? weightsSummary.assignment + weightsSummary.quiz : 0;
+  const sampleFinalScore = (Number(sampleAssignmentAverage) * Number(assignmentWeight) +
+    Number(sampleQuizAverage) * Number(quizWeight)) / 100;
 
   function selectedWeights(): { assignment: number; quiz: number } | null {
     const assignment = Number(assignmentWeight);
@@ -172,7 +222,36 @@ export default function GuruGradesPage() {
     if (weights.assignment + weights.quiz !== 100) {
       return "Total Bobot Tugas dan Bobot Kuis harus 100.";
     }
+    if (componentError) return componentError;
+    if (isLoadingComponents || componentCounts === null) return "Tunggu sampai jumlah tugas dan kuis selesai dimuat.";
+    if (componentCounts.assignments === 0 && componentCounts.quizzes === 0) {
+      return "Belum ada tugas atau kuis untuk kelas ini.";
+    }
     return "";
+  }
+
+  function updateAssignmentWeight(value: string) {
+    const parsed = Number(value);
+    if (value === "" || !Number.isFinite(parsed)) {
+      setAssignmentWeight("0");
+      setQuizWeight("100");
+      return;
+    }
+    const assignment = Math.min(100, Math.max(0, parsed));
+    setAssignmentWeight(String(assignment));
+    setQuizWeight(String(100 - assignment));
+  }
+
+  function updateQuizWeight(value: string) {
+    const parsed = Number(value);
+    if (value === "" || !Number.isFinite(parsed)) {
+      setQuizWeight("0");
+      setAssignmentWeight("100");
+      return;
+    }
+    const quiz = Math.min(100, Math.max(0, parsed));
+    setQuizWeight(String(quiz));
+    setAssignmentWeight(String(100 - quiz));
   }
 
   function requestGenerate() {
@@ -253,7 +332,7 @@ export default function GuruGradesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px]">
+    <div className="relative mx-auto max-w-[1440px]">
       <PageHeader
         description="Hitung dan tinjau nilai akhir siswa berdasarkan tugas dan kuis."
         eyebrow="Area guru"
@@ -266,7 +345,7 @@ export default function GuruGradesPage() {
         </p>
       )}
 
-      <section className="mb-7 rounded-xl border border-line bg-white p-5 shadow-sm sm:p-6">
+      <section className="mb-7 rounded-2xl border border-line/80 bg-white p-6 shadow-sm shadow-brand/5">
         <div className="mb-5">
           <h2 className="text-xl font-semibold font-[family-name:var(--font-fraunces)] text-ink">Generate Nilai</h2>
           <p className="mt-1 text-sm text-muted">Pilih kelas, semester, tahun ajaran, dan bobot penilaian.</p>
@@ -281,8 +360,8 @@ export default function GuruGradesPage() {
             <label className="block sm:col-span-2 xl:col-span-1">
               <span className="mb-1.5 block text-sm font-medium text-ink">Mapel — Kelas</span>
               <select
-                className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
-                disabled={isTeachingLoading || teachingOptions.length === 0 || isGenerating}
+                className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
+                disabled={isTeachingLoading || teachingOptions.length === 0 || isGenerating || isGenerateConfirmationOpen}
                 onChange={(event) => {
                   setTeachingKey(event.target.value);
                   setCurrentPage(1);
@@ -298,7 +377,7 @@ export default function GuruGradesPage() {
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-ink">Semester</span>
               <select
-                className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                 disabled={isGenerating}
                 onChange={(event) => setSemester(event.target.value as Semester)}
                 value={semester}
@@ -310,58 +389,175 @@ export default function GuruGradesPage() {
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-ink">Tahun Ajaran</span>
               <input
-                className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition placeholder:text-muted/75 focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                 disabled={isGenerating}
                 onChange={(event) => setAcademicYear(event.target.value)}
                 placeholder="YYYY/YYYY"
                 value={academicYear}
               />
             </label>
-            <div className="grid grid-cols-2 gap-3">
+          </div>
+          <section aria-labelledby="final-grade-weights" className="rounded-xl border border-line bg-surface/60 p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-ink" id="final-grade-weights">Bobot Nilai Akhir</h3>
+                <p className="mt-1 text-sm text-muted">Atur proporsi tugas/projek dan kuis/ujian. Total bobot selalu 100%.</p>
+              </div>
+              <p className="text-sm font-semibold text-brand-dark">Total {totalWeight}%</p>
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-ink">Bobot Tugas</span>
+                <span className="mb-1.5 block text-sm font-medium text-ink">Tugas & Projek (%)</span>
                 <input
-                  className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                   disabled={isGenerating}
                   max="100"
                   min="0"
-                  onChange={(event) => setAssignmentWeight(event.target.value)}
+                  onChange={(event) => updateAssignmentWeight(event.target.value)}
+                  step="1"
                   type="number"
                   value={assignmentWeight}
                 />
               </label>
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-ink">Bobot Kuis</span>
+                <span className="mb-1.5 block text-sm font-medium text-ink">Kuis & Ujian (%)</span>
                 <input
-                  className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                   disabled={isGenerating}
                   max="100"
                   min="0"
-                  onChange={(event) => setQuizWeight(event.target.value)}
+                  onChange={(event) => updateQuizWeight(event.target.value)}
+                  step="1"
                   type="number"
                   value={quizWeight}
                 />
               </label>
             </div>
-          </div>
-          <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted">
-              Total bobot: <span className={`font-semibold ${totalWeight === 100 ? "text-brand-dark" : "text-red-600"}`}>
-                {totalWeight}%
-              </span>
+            <div aria-label="Preset bobot" className="mt-4 flex flex-wrap gap-2">
+              {[
+                { assignment: 50, quiz: 50 },
+                { assignment: 40, quiz: 60 },
+                { assignment: 30, quiz: 70 },
+                { assignment: 60, quiz: 40 },
+              ].map((preset) => (
+                <button
+                  className={`min-h-9 rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60 ${
+                    Number(assignmentWeight) === preset.assignment
+                      ? "border-brand bg-brand/10 text-brand-dark"
+                      : "border-line bg-white text-ink hover:bg-surface"
+                  }`}
+                  disabled={isGenerating}
+                  key={`${preset.assignment}-${preset.quiz}`}
+                  onClick={() => {
+                    setAssignmentWeight(String(preset.assignment));
+                    setQuizWeight(String(preset.quiz));
+                  }}
+                  type="button"
+                >
+                  {preset.assignment}/{preset.quiz}
+                </button>
+              ))}
+            </div>
+            <p className="mt-4 rounded-lg border border-brand/15 bg-white px-3 py-2.5 text-sm leading-6 text-ink">
+              Nilai Akhir = (Rata-rata Tugas & Projek x {assignmentWeight}%) + (Rata-rata Kuis & Ujian x {quizWeight}%)
             </p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-ink">Contoh rata-rata tugas</span>
+                <input
+                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
+                  max="100"
+                  min="0"
+                  onChange={(event) => setSampleAssignmentAverage(event.target.value)}
+                  step="any"
+                  type="number"
+                  value={sampleAssignmentAverage}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-ink">Contoh rata-rata kuis</span>
+                <input
+                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
+                  max="100"
+                  min="0"
+                  onChange={(event) => setSampleQuizAverage(event.target.value)}
+                  step="any"
+                  type="number"
+                  value={sampleQuizAverage}
+                />
+              </label>
+              <p aria-live="polite" className="pb-2 text-sm font-semibold text-brand-dark sm:max-w-56">
+                Contoh: rata-rata tugas {sampleAssignmentAverage || 0} dan rata-rata kuis {sampleQuizAverage || 0} menghasilkan nilai akhir {formatNumber(sampleFinalScore || 0)}
+              </p>
+            </div>
+          </section>
+
+          {selectedTeaching && (
+            <section aria-live="polite" className="rounded-2xl border border-line/80 bg-white px-4 py-3 shadow-sm shadow-brand/5">
+              <p className="text-sm font-medium text-ink">
+                Yang ikut dihitung untuk {selectedTeaching.className} · {selectedTeaching.subjectName}:
+              </p>
+              {isLoadingComponents ? (
+                <p className="mt-1 text-sm text-muted">Memuat jumlah tugas/projek dan kuis/ujian...</p>
+              ) : componentError ? (
+                <p className="mt-1 text-sm text-red-700" role="alert">{componentError}</p>
+              ) : componentCounts ? (
+                <>
+                  <p className="mt-1 text-sm text-muted">
+                    {componentCounts.assignments} tugas/projek dan {componentCounts.quizzes} kuis/ujian.
+                  </p>
+                  {(componentCounts.assignments === 0) !== (componentCounts.quizzes === 0) && (
+                    <p className="mt-2 text-sm text-muted">
+                      Komponen ini belum ada; nilai akhir memakai komponen lainnya saja
+                    </p>
+                  )}
+                  {componentCounts.assignments === 0 && componentCounts.quizzes === 0 && (
+                    <p className="mt-2 text-sm font-medium text-ink">Belum ada tugas atau kuis untuk kelas ini.</p>
+                  )}
+                </>
+              ) : null}
+            </section>
+          )}
+
+          <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
             <button
-              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={isGenerating || isTeachingLoading || !selectedTeaching}
+              aria-expanded={isCalculationInfoOpen}
+              className="inline-flex min-h-10 items-center gap-2 self-start rounded-lg border border-line px-3 text-sm font-medium text-brand-dark transition-colors hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              onClick={() => setIsCalculationInfoOpen((isOpen) => !isOpen)}
+              type="button"
+            >
+              <svg aria-hidden="true" className="size-[18px]" fill="none" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.7" />
+                <path d="M12 11v5m0-8h.01" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
+              </svg>
+              Cara perhitungan
+            </button>
+            <button
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand px-5 text-sm font-semibold text-white shadow-sm shadow-brand/20 transition-all hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                isGenerating || isTeachingLoading || !selectedTeaching || isLoadingComponents ||
+                componentCounts === null || componentError !== "" ||
+                (componentCounts.assignments === 0 && componentCounts.quizzes === 0)
+              }
               type="submit"
             >
               {isGenerating ? "Mengenerate..." : "Generate Nilai"}
             </button>
           </div>
+          {isCalculationInfoOpen && (
+            <div className="rounded-lg border border-brand/20 bg-brand/10 px-4 py-3 text-sm leading-6 text-ink">
+              <ul className="list-disc space-y-1 pl-5">
+                <li>Skor tiap tugas atau kuis diubah ke persen dari nilai maksimalnya, lalu dirata-rata.</li>
+                <li>Tugas yang tidak dikumpulkan atau belum dinilai dihitung 0.</li>
+                <li>Kuis dengan esai yang belum selesai dinilai dihitung 0 sampai dinilai.</li>
+                <li>Semester dan Tahun Ajaran hanya label untuk memisahkan hasil; generate ulang dengan label yang sama menimpa nilai lama.</li>
+              </ul>
+            </div>
+          )}
         </form>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-line bg-white shadow-sm">
+      <section className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm shadow-brand/5">
         <div className="flex flex-col gap-4 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-xl font-semibold font-[family-name:var(--font-fraunces)] text-ink">Daftar Nilai</h2>
@@ -414,7 +610,7 @@ export default function GuruGradesPage() {
           <>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[980px] border-collapse text-left">
-                <thead className="bg-surface/80">
+                <thead className="bg-brand/[0.06]">
                   <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                     <th className="px-5 py-3.5">Nama</th>
                     <th className="px-5 py-3.5">NIS</th>
@@ -426,7 +622,7 @@ export default function GuruGradesPage() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {visibleGrades.map((grade) => (
-                    <tr className="transition-colors hover:bg-surface/50" key={grade.id}>
+                    <tr className="transition-colors hover:bg-brand/[0.04]" key={grade.id}>
                       <td className="px-5 py-4 text-sm font-semibold text-ink">{grade.student_name}</td>
                       <td className="px-5 py-4 text-sm text-ink">{grade.student_nis || "-"}</td>
                       <td className="px-5 py-4 text-sm text-ink">{formatNumber(grade.assignment_avg)}</td>
@@ -472,7 +668,7 @@ export default function GuruGradesPage() {
                 Batal
               </button>
               <button
-                className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 rounded-xl bg-brand px-5 text-sm font-semibold text-white shadow-sm shadow-brand/20 transition-all hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={isGenerating}
                 onClick={() => void confirmGenerate()}
                 type="button"
@@ -484,5 +680,13 @@ export default function GuruGradesPage() {
         </Modal>
       )}
     </div>
+  );
+}
+
+export default function GuruGradesPage() {
+  return (
+    <Suspense fallback={<div className="relative mx-auto max-w-[1440px] px-5 py-8 text-sm text-muted">Memuat halaman nilai...</div>}>
+      <GuruGradesContent />
+    </Suspense>
   );
 }

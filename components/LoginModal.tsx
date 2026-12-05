@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { roleIdToPath, saveAuth } from "@/lib/auth";
 
@@ -58,6 +58,31 @@ const roles: {
   },
 ];
 
+function RoleIcon({ role }: { role: LoginRole }) {
+  const common = {
+    fill: "none",
+    stroke: "currentColor",
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    strokeWidth: 1.7,
+    viewBox: "0 0 24 24",
+    "aria-hidden": true as const,
+  };
+
+  switch (role) {
+    case "admin":
+      return <svg {...common}><circle cx="9" cy="8" r="3" /><path d="M3.5 20a5.5 5.5 0 0 1 11 0M16 11l1.5 1.5L21 9" /></svg>;
+    case "guru":
+      return <svg {...common}><path d="M3 5.5h18v13H3zM7 9h6M7 13h3M16 18.5V21M8 21h8" /><path d="m15 12 1.5 1.5L20 10" /></svg>;
+    case "siswa":
+      return <svg {...common}><path d="m2.5 9 9.5-5 9.5 5-9.5 5zM6 11v5c3.5 3 8.5 3 12 0v-5M21.5 9v6" /></svg>;
+    case "kurikulum":
+      return <svg {...common}><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22zM4 5.5v13A2.5 2.5 0 0 1 6.5 16H20M8 7h8M8 10.5h8" /></svg>;
+    case "kepsek":
+      return <svg {...common}><path d="M3 21h18M5 21V7l7-4 7 4v14M9 10v2M15 10v2M9 15v2M15 15v2M11 21v-4h2v4" /></svg>;
+  }
+}
+
 export type { LoginRole };
 
 export default function LoginModal({
@@ -66,6 +91,7 @@ export default function LoginModal({
   initialRole,
 }: LoginModalProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const [step, setStep] = useState<Step>(initialRole ? "login" : "select");
   const [selectedRole, setSelectedRole] = useState<LoginRole | null>(
     initialRole ?? null,
@@ -75,6 +101,7 @@ export default function LoginModal({
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingDestination, setPendingDestination] = useState<string | null>(null);
   const [previousProps, setPreviousProps] = useState({ isOpen, initialRole });
 
   if (
@@ -109,6 +136,25 @@ export default function LoginModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, isSubmitting, onClose]);
 
+  useEffect(() => {
+    if (!isOpen || !pendingDestination) {
+      return;
+    }
+
+    if (pathname === pendingDestination) {
+      onClose();
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setPendingDestination(null);
+      setIsSubmitting(false);
+      setError("Login berhasil, tetapi dashboard belum terbuka. Muat ulang halaman untuk melanjutkan.");
+    }, 15000);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [isOpen, onClose, pathname, pendingDestination]);
+
   if (!isOpen) {
     return null;
   }
@@ -131,6 +177,7 @@ export default function LoginModal({
     event.preventDefault();
     setError("");
     setIsSubmitting(true);
+    let navigationStarted = false;
 
     try {
       const response = await apiFetch<LoginResponse>("/api/login", {
@@ -145,22 +192,26 @@ export default function LoginModal({
 
       const destination = roleIdToPath(response.role_id);
       saveAuth(response.token, response.role_id);
+      setPendingDestination(destination);
+      navigationStarted = true;
       router.push(destination);
-      onClose();
     } catch (submitError) {
+      setPendingDestination(null);
       setError(
         submitError instanceof Error
           ? submitError.message
           : "Login gagal. Periksa email dan password Anda.",
       );
     } finally {
-      setIsSubmitting(false);
+      if (!navigationStarted) {
+        setIsSubmitting(false);
+      }
     }
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/55 p-4 backdrop-blur-[3px]"
+      className="nx-auth-overlay fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-ink/55 p-3 backdrop-blur-sm sm:p-5"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !isSubmitting) {
           onClose();
@@ -170,14 +221,14 @@ export default function LoginModal({
       <section
         aria-labelledby="login-modal-title"
         aria-modal="true"
-        className={`relative my-auto w-full overflow-hidden rounded-[20px] bg-white shadow-[0_28px_90px_-28px_rgba(17,17,17,0.48)] ${
+        className={`nx-auth-card relative my-auto max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain rounded-2xl border border-white/60 bg-white shadow-[0_32px_100px_-32px_rgba(17,17,17,0.5)] sm:max-h-[calc(100dvh-2.5rem)] ${
           step === "login" ? "max-w-[850px]" : "max-w-[570px]"
         }`}
         role="dialog"
       >
         <button
           aria-label="Tutup modal"
-          className="absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-full text-muted transition hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className="absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-xl text-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none"
           onClick={onClose}
           type="button"
         >
@@ -198,7 +249,7 @@ export default function LoginModal({
         </button>
 
         {step === "select" ? (
-          <div className="p-6 pt-8 sm:p-9">
+          <div className="nx-role-selection p-5 pt-7 sm:p-9 sm:pt-10">
             <span className="mb-3 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-brand">
               <span className="size-2 rounded-full bg-brand" />
               Portal akademik sekolah
@@ -213,16 +264,19 @@ export default function LoginModal({
               Pilih peran Anda untuk melanjutkan ke ruang kerja.
             </p>
 
-            <div className="mt-7 grid gap-2 sm:grid-cols-2">
+            <div className="nx-role-grid mt-7 grid gap-2 sm:grid-cols-2">
               {roles.map((role) => (
                 <button
-                  className="group flex min-h-[94px] items-center gap-3 rounded-xl border border-line bg-white p-3.5 text-left transition hover:border-brand/55 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  className="nx-role-option group flex min-h-[94px] items-center gap-3 rounded-2xl border border-line bg-white p-3.5 text-left shadow-sm transition-colors hover:border-brand/40 hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none"
                   key={role.id}
                   onClick={() => chooseRole(role.id)}
                   type="button"
                 >
-                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand/10 text-sm font-bold text-brand transition group-hover:bg-brand group-hover:text-white">
-                    {role.initials}
+                  <span className="nx-role-icon relative grid size-12 shrink-0 place-items-center rounded-2xl bg-brand/10 text-brand transition-colors group-hover:bg-brand group-hover:text-white">
+                    <RoleIcon role={role.id} />
+                    <span className="absolute -bottom-1 -right-1 grid size-5 place-items-center rounded-full border-2 border-white bg-brand text-[9px] font-bold leading-none text-white">
+                      {role.initials}
+                    </span>
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-ink">
@@ -277,7 +331,7 @@ export default function LoginModal({
           </div>
         ) : (
           <div className="grid md:grid-cols-[0.9fr_1.1fr]">
-            <aside className="relative hidden min-h-[510px] overflow-hidden bg-brand p-9 text-white md:flex md:flex-col md:justify-between">
+            <aside className="relative hidden min-h-[510px] overflow-hidden bg-gradient-to-br from-brand-dark via-brand to-brand-dark p-9 text-white md:flex md:flex-col md:justify-between">
               <div
                 aria-hidden="true"
                 className="absolute -bottom-24 -left-20 size-72 rounded-full border border-white/15"
@@ -309,7 +363,7 @@ export default function LoginModal({
               </div>
             </aside>
 
-            <div className="p-6 pt-8 sm:p-9 md:px-10 md:py-12">
+            <div className="p-5 pt-7 sm:p-9 md:px-10 md:py-12">
               <span className="mb-3 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-brand">
                 <span className="size-2 rounded-full bg-brand" />
                 Portal akademik sekolah
@@ -346,7 +400,7 @@ export default function LoginModal({
                   Email
                   <input
                     autoComplete="email"
-                    className="mt-2 block h-12 w-full rounded-lg border border-line bg-white px-3.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/10"
+                    className="mt-2 block h-12 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink shadow-sm outline-none transition-colors placeholder:text-muted/70 hover:border-brand/35 focus:border-brand focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                     name="email"
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder="nama@sekolah.sch.id"
@@ -360,7 +414,7 @@ export default function LoginModal({
                   <span className="relative mt-2 block">
                     <input
                       autoComplete="current-password"
-                      className="block h-12 w-full rounded-lg border border-line bg-white px-3.5 pr-11 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/10"
+                      className="block h-12 w-full rounded-xl border border-line bg-white px-3.5 pr-11 text-sm text-ink shadow-sm outline-none transition-colors placeholder:text-muted/70 hover:border-brand/35 focus:border-brand focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                       name="password"
                       onChange={(event) => setPassword(event.target.value)}
                       placeholder="Masukkan password"
@@ -440,7 +494,7 @@ export default function LoginModal({
                     Ganti Peran
                   </button>
                   <button
-                    className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-white shadow-[0_8px_18px_-8px_rgba(152,107,149,0.85)] transition hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-65"
+                    className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white shadow-[0_8px_18px_-8px_rgba(152,107,149,0.85)] transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-65 motion-reduce:transition-none"
                     disabled={isSubmitting}
                     type="submit"
                   >

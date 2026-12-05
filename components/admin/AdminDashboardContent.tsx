@@ -278,16 +278,17 @@ export default function AdminDashboardContent() {
     { label: "Tambah Mata Pelajaran", href: "/admin/subjects", icon: "subjectAdd" },
     { label: "Import Data Excel", href: "/admin/users", icon: "import" },
   ];
+  const displayAdminName = adminName === "Super Admin" ? "Admin" : adminName;
 
   return (
-    <div className="mx-auto max-w-[1440px]">
-      <section className="mb-6 grid gap-6 rounded-xl bg-brand-dark px-5 py-6 text-white sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-7 sm:py-7">
+    <div className="nx-dashboard mx-auto max-w-[1440px]">
+      <section className="nx-welcome relative mb-6 grid gap-6 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-brand-dark via-brand to-[#805d7e] px-5 py-6 text-white shadow-[0_24px_60px_-32px_rgba(125,88,122,0.65)] sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-8 sm:py-8">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/70">
             Ringkasan sekolah
           </p>
           <h1 className="mt-2 font-[family-name:var(--font-fraunces)] text-2xl leading-tight font-medium sm:text-3xl">
-            Selamat datang kembali, {adminName}
+            Selamat datang kembali, {displayAdminName}
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">
             Kelola data akademik dan pantau ekosistem pembelajaran sekolah dalam
@@ -323,7 +324,7 @@ export default function AdminDashboardContent() {
         className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 xl:gap-4"
       >
         {statistics.map((statistic) => (
-          <article className="group min-w-0 rounded-lg border border-line border-t-2 border-t-brand bg-canvas p-4 transition-shadow hover:shadow-[0_10px_30px_-22px_rgba(17,17,17,0.35)] sm:p-5" key={statistic.label}>
+          <article className="nx-stat group min-w-0 rounded-2xl border border-line/80 border-t-2 border-t-brand bg-gradient-to-br from-white to-brand/5 p-4 shadow-sm shadow-ink/5 transition-shadow hover:shadow-[0_10px_30px_-22px_rgba(17,17,17,0.35)] motion-reduce:transition-none sm:p-5" key={statistic.label}>
             <span className="mb-4 grid size-10 place-items-center rounded-lg bg-brand/10 text-brand">
               <DashboardIcon name={statistic.icon} />
             </span>
@@ -340,7 +341,7 @@ export default function AdminDashboardContent() {
       </section>
 
       <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
-        <section className="min-w-0 rounded-lg border border-line bg-canvas p-5 sm:p-6">
+        <section className="nx-panel min-w-0 rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-ink/5 sm:p-6">
           <div className="mb-5 flex items-start justify-between gap-4">
             <div>
               <h2 className="font-[family-name:var(--font-fraunces)] text-xl font-semibold text-ink">
@@ -404,7 +405,7 @@ export default function AdminDashboardContent() {
         </section>
 
         <div className="space-y-5">
-          <section className="rounded-lg border border-line bg-canvas p-5 sm:p-6">
+          <section className="nx-panel rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-ink/5 sm:p-6">
             <div className="mb-4">
               <h2 className="font-[family-name:var(--font-fraunces)] text-xl font-semibold text-ink">
                 Ringkasan
@@ -438,14 +439,14 @@ export default function AdminDashboardContent() {
             )}
           </section>
 
-          <section className="rounded-lg border border-line bg-canvas p-5 sm:p-6">
+          <section className="nx-panel rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-ink/5 sm:p-6">
             <h2 className="font-[family-name:var(--font-fraunces)] text-xl font-semibold text-ink">
               Aksi Cepat
             </h2>
             <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
               {quickActions.map((action) => (
                 <Link
-                  className="group flex min-h-11 min-w-0 items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-sm font-medium text-ink transition-colors hover:border-brand/40 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  className="nx-quick-link group flex min-h-11 min-w-0 items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium text-ink transition-colors hover:border-brand/40 hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                   href={action.href}
                   key={action.label}
                 >

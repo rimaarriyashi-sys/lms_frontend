@@ -285,15 +285,17 @@ export default function GuruMaterialsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px]">
+    <div className="relative mx-auto max-w-[1440px]">
       <PageHeader
         actions={(
           <button
-            className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
+            className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm shadow-brand/20 transition-all hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
             onClick={openCreateModal}
             type="button"
           >
-            <span className="size-[18px]"><MaterialIcon /></span>
+            <span className="flex size-[18px] shrink-0 items-center justify-center">
+              <MaterialIcon />
+            </span>
             Unggah Materi
           </button>
         )}
@@ -308,11 +310,11 @@ export default function GuruMaterialsPage() {
         </p>
       )}
 
-      <section className="mb-5 flex flex-col gap-3 rounded-lg border border-line bg-white p-4 sm:flex-row sm:flex-wrap sm:items-center">
+      <section className="mb-5 flex flex-col gap-3 rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-brand/5 sm:p-6 sm:flex-row sm:flex-wrap sm:items-center">
         <label className="block w-full sm:w-auto">
           <span className="sr-only">Filter kelas</span>
           <select
-            className="h-11 w-full min-w-44 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+            className="h-11 w-full min-w-44 rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
             onChange={(event) => {
               setClassFilter(event.target.value);
               resetFilters();
@@ -328,7 +330,7 @@ export default function GuruMaterialsPage() {
         <label className="block w-full sm:w-auto">
           <span className="sr-only">Filter mata pelajaran</span>
           <select
-            className="h-11 w-full min-w-48 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+            className="h-11 w-full min-w-48 rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
             onChange={(event) => {
               setSubjectFilter(event.target.value);
               resetFilters();
@@ -352,7 +354,7 @@ export default function GuruMaterialsPage() {
         />
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-line bg-white">
+      <section className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm shadow-brand/5">
         {isLoading ? (
           <div className="p-5"><TableSkeleton columns={6} rows={8} /></div>
         ) : filteredMaterials.length === 0 ? (
@@ -369,7 +371,7 @@ export default function GuruMaterialsPage() {
           <>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1060px] border-collapse text-left">
-                <thead className="bg-surface/80">
+                <thead className="bg-brand/[0.06]">
                   <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                     <th className="px-5 py-3.5">Judul</th>
                     <th className="px-5 py-3.5">Mapel</th>
@@ -389,7 +391,7 @@ export default function GuruMaterialsPage() {
                     const subjectName = teachingOptions.find((option) => option.subjectId === material.SubjectID)?.subjectName ?? "-";
 
                     return (
-                      <tr className="transition-colors hover:bg-surface/50" key={material.ID}>
+                      <tr className="transition-colors hover:bg-brand/[0.04]" key={material.ID}>
                         <td className="max-w-64 px-5 py-4">
                           <p className="truncate text-sm font-semibold text-ink">{material.Title}</p>
                           {material.Description && (
@@ -472,7 +474,7 @@ export default function GuruMaterialsPage() {
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-ink">Mapel — Kelas <span className="text-red-600">*</span></span>
               <select
-                className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                 disabled={savePhase !== "idle"}
                 onChange={(event) => setForm((current) => ({ ...current, teachingKey: event.target.value }))}
                 required
@@ -491,7 +493,7 @@ export default function GuruMaterialsPage() {
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-ink">Judul <span className="text-red-600">*</span></span>
               <input
-                className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition placeholder:text-muted/75 focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                 disabled={savePhase !== "idle"}
                 onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
                 placeholder="Masukkan judul materi"
@@ -503,7 +505,7 @@ export default function GuruMaterialsPage() {
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-ink">Deskripsi <span className="text-muted">(opsional)</span></span>
               <textarea
-                className="min-h-24 w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/75 focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className="min-h-24 w-full rounded-xl border border-line/80 bg-surface/50 px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted/75 focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                 disabled={savePhase !== "idle"}
                 onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
                 placeholder="Tambahkan keterangan materi"
@@ -517,7 +519,7 @@ export default function GuruMaterialsPage() {
               </span>
               <input
                 accept={acceptFileTypes}
-                className="block min-h-11 w-full cursor-pointer rounded-lg border border-line bg-white text-sm text-muted file:mr-4 file:h-11 file:border-0 file:bg-surface file:px-4 file:text-sm file:font-semibold file:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                className="block min-h-11 w-full cursor-pointer rounded-2xl border border-line/80 bg-white shadow-sm shadow-brand/5 text-sm text-muted file:mr-4 file:h-11 file:border-0 file:bg-surface file:px-4 file:text-sm file:font-semibold file:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                 disabled={savePhase !== "idle"}
                 onChange={(event) => {
                   setSelectedFile(event.target.files?.[0] ?? null);
@@ -544,7 +546,7 @@ export default function GuruMaterialsPage() {
                 Batal
               </button>
               <button
-                className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 rounded-xl bg-brand px-5 text-sm font-semibold text-white shadow-sm shadow-brand/20 transition-all hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={savePhase !== "idle" || teachingOptions.length === 0}
                 type="submit"
               >

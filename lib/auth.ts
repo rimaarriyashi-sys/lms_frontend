@@ -65,8 +65,8 @@ export function roleIdToPath(roleId: number): string {
     1: "/admin",
     2: "/guru",
     3: "/siswa",
-    4: "/kurikulum",
-    5: "/kepsek",
+    4: "/viewer",
+    5: "/viewer",
   };
 
   const path = paths[roleId];

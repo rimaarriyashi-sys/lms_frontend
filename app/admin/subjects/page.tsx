@@ -9,7 +9,26 @@ import Pagination from "@/components/admin/Pagination";
 import SearchInput from "@/components/admin/SearchInput";
 import TableSkeleton from "@/components/admin/TableSkeleton";
 import { apiFetch, apiFetchList } from "@/lib/api";
-import type { Subject, User } from "@/types";
+import type { Class, Subject, User } from "@/types";
+
+type TeacherAssignmentFilter = "all" | "homeroom" | "subject";
+
+interface TeachingAssignment {
+  ID: number;
+  TeacherID: string;
+  Teacher?: User;
+  SubjectID: number;
+  Subject?: Subject;
+  ClassID: number;
+  Class?: Class;
+}
+
+interface TeacherDetailRow {
+  key: string;
+  className: string;
+  type: Exclude<TeacherAssignmentFilter, "all">;
+  teacherName: string;
+}
 
 interface SubjectForm {
   name: string;
@@ -41,6 +60,8 @@ function getErrorMessage(error: unknown, fallback: string): string {
 export default function AdminSubjectsPage() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [teachers, setTeachers] = useState<User[]>([]);
+  const [classes, setClasses] = useState<Class[]>([]);
+  const [teachingAssignments, setTeachingAssignments] = useState<TeachingAssignment[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
@@ -52,11 +73,16 @@ export default function AdminSubjectsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [deletingSubject, setDeletingSubject] = useState<Subject | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [detailSubject, setDetailSubject] = useState<Subject | null>(null);
+  const [teacherAssignmentFilter, setTeacherAssignmentFilter] = useState<TeacherAssignmentFilter>("all");
+  const [teacherSearchTerm, setTeacherSearchTerm] = useState("");
 
   async function loadData() {
-    const [subjectsResult, usersResult] = await Promise.allSettled([
+    const [subjectsResult, usersResult, classesResult, teachingResult] = await Promise.allSettled([
       apiFetchList<Subject>("/api/subjects"),
       apiFetchList<User>("/api/admin/users"),
+      apiFetchList<Class>("/api/admin/classes"),
+      apiFetchList<TeachingAssignment>("/api/admin/teaching"),
     ]);
 
     const failures: string[] = [];
@@ -69,6 +95,16 @@ export default function AdminSubjectsPage() {
       setTeachers(usersResult.value.filter((user) => user.RoleID === 2));
     } else {
       failures.push(getErrorMessage(usersResult.reason, "Daftar guru gagal dimuat."));
+    }
+    if (classesResult.status === "fulfilled") {
+      setClasses(classesResult.value);
+    } else {
+      failures.push(getErrorMessage(classesResult.reason, "Daftar kelas gagal dimuat."));
+    }
+    if (teachingResult.status === "fulfilled") {
+      setTeachingAssignments(teachingResult.value);
+    } else {
+      failures.push(getErrorMessage(teachingResult.reason, "Daftar penugasan guru gagal dimuat."));
     }
 
     setPageError(failures.join(" "));
@@ -96,6 +132,49 @@ export default function AdminSubjectsPage() {
   const pageCount = Math.max(1, Math.ceil(filteredSubjects.length / 10));
   const safePage = Math.min(currentPage, pageCount);
   const visibleSubjects = filteredSubjects.slice((safePage - 1) * 10, safePage * 10);
+  const subjectDetailRows: TeacherDetailRow[] = detailSubject
+    ? teachingAssignments
+      .filter((assignment) => assignment.SubjectID === detailSubject.ID)
+      .flatMap((assignment) => {
+        const schoolClass = classes.find((item) => item.ID === assignment.ClassID) ?? assignment.Class;
+        const homeroomTeacher = schoolClass?.HomeroomTeacher ??
+          teachers.find((teacher) => teacher.ID === schoolClass?.HomeroomTeacherID);
+        const subjectTeacher = assignment.Teacher ??
+          teachers.find((teacher) => teacher.ID === assignment.TeacherID);
+        const rows: TeacherDetailRow[] = [];
+
+        if (homeroomTeacher) {
+          rows.push({
+            key: `homeroom-${assignment.ID}`,
+            className: schoolClass?.ClassName ?? "-",
+            type: "homeroom",
+            teacherName: homeroomTeacher.Name,
+          });
+        }
+        if (subjectTeacher) {
+          rows.push({
+            key: `subject-${assignment.ID}`,
+            className: schoolClass?.ClassName ?? "-",
+            type: "subject",
+            teacherName: subjectTeacher.Name,
+          });
+        }
+        return rows;
+      })
+    : [];
+  const normalizedTeacherSearch = teacherSearchTerm.trim().toLocaleLowerCase();
+  const filteredTeacherDetailRows = subjectDetailRows.filter((row) => {
+    const matchesType = teacherAssignmentFilter === "all" || row.type === teacherAssignmentFilter;
+    const matchesSearch = row.teacherName.toLocaleLowerCase().includes(normalizedTeacherSearch) ||
+      row.className.toLocaleLowerCase().includes(normalizedTeacherSearch);
+    return matchesType && matchesSearch;
+  });
+
+  function openSubjectDetail(subject: Subject) {
+    setDetailSubject(subject);
+    setTeacherAssignmentFilter("all");
+    setTeacherSearchTerm("");
+  }
 
   function openAddModal() {
     setEditingSubject(null);
@@ -186,7 +265,7 @@ export default function AdminSubjectsPage() {
 
       {pageError && <p className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{pageError}</p>}
 
-      <section className="overflow-hidden rounded-lg border border-line bg-white">
+      <section className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm shadow-ink/5">
         <div className="border-b border-line p-4 sm:p-5">
           <SearchInput
             label="Cari nama mapel atau guru"
@@ -209,8 +288,8 @@ export default function AdminSubjectsPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left">
-              <thead className="bg-surface/80">
+            <table className="w-full min-w-[760px] border-collapse text-left">
+              <thead className="bg-gradient-to-r from-brand/10 via-brand/5 to-surface">
                 <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                   <th className="px-5 py-3.5">Mata Pelajaran</th>
                   <th className="px-5 py-3.5">Guru Pengampu</th>
@@ -219,7 +298,7 @@ export default function AdminSubjectsPage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {visibleSubjects.map((subject) => (
-                  <tr key={subject.ID} className="transition-colors hover:bg-surface/50">
+                  <tr key={subject.ID} className="transition-colors hover:bg-brand/5">
                     <td className="px-5 py-4 text-sm font-semibold text-ink">{subject.SubjectName}</td>
                     <td className="px-5 py-4">
                       {subject.Teacher?.Name ? (
@@ -233,6 +312,13 @@ export default function AdminSubjectsPage() {
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-2">
+                        <button
+                          className="min-h-9 rounded-lg border border-brand/30 px-3 text-xs font-semibold text-brand-dark transition hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                          onClick={() => openSubjectDetail(subject)}
+                          type="button"
+                        >
+                          Lihat detail
+                        </button>
                         <button aria-label={`Edit mata pelajaran ${subject.SubjectName}`} className="inline-flex size-9 items-center justify-center rounded-lg border border-line text-muted transition hover:border-brand/40 hover:bg-brand/5 hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand" onClick={() => openEditModal(subject)} title="Edit mata pelajaran" type="button">
                           <span className="size-[17px]"><EditIcon /></span>
                         </button>
@@ -251,6 +337,114 @@ export default function AdminSubjectsPage() {
           <Pagination onPageChange={setCurrentPage} page={safePage} pageSize={10} total={filteredSubjects.length} />
         )}
       </section>
+
+      {detailSubject && (
+        <Modal
+          maxWidth="max-w-4xl"
+          onClose={() => setDetailSubject(null)}
+          title={`Detail ${detailSubject.SubjectName}`}
+        >
+          <div className="mt-6 max-h-[calc(100dvh-12rem)] space-y-5 overflow-y-auto overscroll-contain pr-1">
+            <section className="rounded-2xl border border-line/70 bg-gradient-to-br from-surface to-brand/5 p-5 sm:p-6">
+              <p className="text-sm text-muted">Ringkasan pengampu berdasarkan data kelas dan penugasan.</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                {[
+                  {
+                    label: "Kelas dengan penugasan mapel",
+                    value: new Set(teachingAssignments.filter((assignment) => assignment.SubjectID === detailSubject.ID).map((assignment) => assignment.ClassID)).size,
+                  },
+                  {
+                    label: "Guru mata pelajaran",
+                    value: new Set(subjectDetailRows.filter((row) => row.type === "subject").map((row) => row.teacherName)).size,
+                  },
+                  {
+                    label: "Wali kelas terkait",
+                    value: new Set(subjectDetailRows.filter((row) => row.type === "homeroom").map((row) => row.teacherName)).size,
+                  },
+                ].map((item) => (
+                  <article className="rounded-xl border border-line/80 bg-white p-4 shadow-sm shadow-ink/5" key={item.label}>
+                    <p className="text-xs text-muted">{item.label}</p>
+                    <p className="mt-1 text-xl font-semibold tabular-nums text-ink">{item.value}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div>
+                  <h3 className="text-base font-semibold text-ink">Guru Pengampu</h3>
+                  <p className="mt-1 text-sm text-muted">Filter daftar berdasarkan peran guru pada kelas.</p>
+                </div>
+                <label className="block w-full sm:w-56">
+                  <span className="sr-only">Filter jenis guru pengampu</span>
+                  <select
+                    className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                    onChange={(event) => setTeacherAssignmentFilter(event.target.value as TeacherAssignmentFilter)}
+                    value={teacherAssignmentFilter}
+                  >
+                    <option value="all">Semua pengampu</option>
+                    <option value="homeroom">Wali kelas</option>
+                    <option value="subject">Guru mata pelajaran</option>
+                  </select>
+                </label>
+              </div>
+              <div className="mt-3">
+                <SearchInput
+                  label="Cari guru atau kelas"
+                  onChange={setTeacherSearchTerm}
+                  placeholder="Cari nama guru atau kelas..."
+                  value={teacherSearchTerm}
+                />
+              </div>
+              <div className="mt-3 overflow-x-auto rounded-lg border border-line">
+                {filteredTeacherDetailRows.length === 0 ? (
+                  <EmptyState
+                    description={teachingAssignments.some((assignment) => assignment.SubjectID === detailSubject.ID)
+                      ? "Coba ubah filter atau pencarian guru."
+                      : "Belum ada data penugasan kelas untuk mata pelajaran ini."}
+                    icon={<span className="size-6"><SearchIcon /></span>}
+                    title="Tidak ada guru pengampu ditemukan"
+                  />
+                ) : (
+                  <table className="w-full min-w-[560px] text-left">
+                    <thead className="bg-gradient-to-r from-brand/10 via-brand/5 to-surface">
+                      <tr className="text-xs font-semibold uppercase tracking-wide text-muted">
+                        <th className="px-4 py-3">Kelas</th>
+                        <th className="px-4 py-3">Jenis Pengampu</th>
+                        <th className="px-4 py-3">Guru</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {filteredTeacherDetailRows.map((row) => (
+                        <tr className="transition-colors hover:bg-brand/5" key={row.key}>
+                          <td className="px-4 py-3 text-sm font-medium text-ink">{row.className}</td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex rounded-md bg-brand/10 px-2 py-1 text-xs font-semibold text-brand-dark">
+                              {row.type === "homeroom" ? "Wali kelas" : "Guru mata pelajaran"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-sm text-ink">{row.teacherName}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </section>
+
+            <div className="flex justify-end border-t border-line pt-4">
+              <button
+                className="min-h-10 rounded-lg border border-line px-4 text-sm font-semibold text-ink transition hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                onClick={() => setDetailSubject(null)}
+                type="button"
+              >
+                Tutup detail
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {isModalOpen && (
         <Modal title={editingSubject ? "Edit Mata Pelajaran" : "Tambah Mata Pelajaran"} onClose={() => { if (!isSaving) setIsModalOpen(false); }}>

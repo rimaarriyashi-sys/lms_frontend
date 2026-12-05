@@ -14,7 +14,7 @@ export default function SearchInput({
   label = "Cari data",
 }: SearchInputProps) {
   return (
-    <label className="relative block w-full max-w-sm">
+    <label className="relative block w-full max-w-md">
       <span className="sr-only">{label}</span>
       <svg
         aria-hidden="true"
@@ -26,7 +26,7 @@ export default function SearchInput({
         <path d="m16 16 4.5 4.5" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
       </svg>
       <input
-        className="h-11 w-full rounded-lg border border-line bg-canvas pl-10 pr-3 text-sm text-ink outline-none transition placeholder:text-muted/75 focus:border-brand focus:ring-4 focus:ring-brand/10"
+        className="h-11 w-full rounded-xl border border-line bg-white pl-10 pr-3 text-sm text-ink shadow-sm outline-none transition-colors placeholder:text-muted/75 hover:border-brand/35 focus:border-brand focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         type="search"

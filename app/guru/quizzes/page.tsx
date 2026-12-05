@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import EmptyState from "@/components/admin/EmptyState";
 import Modal from "@/components/admin/Modal";
@@ -10,7 +10,7 @@ import PageHeader from "@/components/admin/PageHeader";
 import Pagination from "@/components/admin/Pagination";
 import SearchInput from "@/components/admin/SearchInput";
 import TableSkeleton from "@/components/admin/TableSkeleton";
-import { apiFetch, apiFetchList } from "@/lib/api";
+import { apiFetch, apiFetchList, uploadFile } from "@/lib/api";
 import type { QuizItem, TeachingItem } from "@/types/types/learning";
 
 type QuizType = "kuis" | "ujian";
@@ -27,6 +27,9 @@ interface TeachingOption {
 interface QuizForm {
   teachingKey: string;
   title: string;
+  semester: "" | "Ganjil" | "Genap";
+  academicYear: string;
+  instructions: string;
   quizType: QuizType;
   startTime: string;
   endTime: string;
@@ -37,11 +40,32 @@ interface QuizForm {
 }
 
 const pageSize = 10;
+const allowedAttachmentExtensions = [
+  ".pdf",
+  ".doc",
+  ".docx",
+  ".ppt",
+  ".pptx",
+  ".xls",
+  ".xlsx",
+  ".txt",
+  ".zip",
+  ".rar",
+  ".png",
+  ".jpg",
+  ".jpeg",
+];
+const attachmentAccept = allowedAttachmentExtensions.join(",");
+const maxAttachmentSize = 10 * 1024 * 1024;
+const wibOffsetMinutes = 7 * 60;
 
 function defaultForm(quizType: QuizType = "kuis"): QuizForm {
   return {
     teachingKey: "",
     title: "",
+    semester: "",
+    academicYear: "",
+    instructions: "",
     quizType,
     startTime: "",
     endTime: "",
@@ -52,16 +76,58 @@ function defaultForm(quizType: QuizType = "kuis"): QuizForm {
   };
 }
 
+function validateAttachmentFile(file: File): string | null {
+  const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+  if (!allowedAttachmentExtensions.includes(extension)) {
+    return "Format lampiran harus PDF, DOC/DOCX, PPT/PPTX, XLS/XLSX, TXT, ZIP/RAR, PNG, JPG, atau JPEG.";
+  }
+  if (file.size > maxAttachmentSize) {
+    return "Ukuran lampiran maksimal 10 MB.";
+  }
+  return null;
+}
+
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-function toLocalDateTime(value?: string): string {
+function toWibDateTime(value?: string): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return localDate.toISOString().slice(0, 16);
+  const wibDate = new Date(date.getTime() + wibOffsetMinutes * 60_000);
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${wibDate.getUTCFullYear()}-${pad(wibDate.getUTCMonth() + 1)}-${pad(wibDate.getUTCDate())}T${pad(wibDate.getUTCHours())}:${pad(wibDate.getUTCMinutes())}`;
+}
+
+function parseWibDateTime(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  if (!match) return null;
+
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText = "0"] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  const second = Number(secondText);
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(hour, minute, second, 0);
+
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    date.getUTCHours() !== hour ||
+    date.getUTCMinutes() !== minute ||
+    date.getUTCSeconds() !== second
+  ) {
+    return null;
+  }
+
+  date.setUTCHours(hour - wibOffsetMinutes / 60, minute, second, 0);
+  return date;
 }
 
 function formatSchedule(startTime: string, endTime: string): string {
@@ -69,7 +135,7 @@ function formatSchedule(startTime: string, endTime: string): string {
     const date = new Date(value);
     return Number.isNaN(date.getTime())
       ? "-"
-      : new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(date);
+      : new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(date);
   };
   return `${formatPart(startTime)} – ${formatPart(endTime)}`;
 }
@@ -80,9 +146,9 @@ function resultModeLabel(mode: string): string {
   return "Disembunyikan";
 }
 
-function QuizIcon() {
+function QuizIcon({ className = "size-6" }: { className?: string }) {
   return (
-    <svg aria-hidden="true" className="size-6" fill="none" viewBox="0 0 24 24">
+    <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24">
       <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.7" />
       <path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.7c-1 .9-1.9 1.3-1.9 2.8M12 17.5v.1" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
     </svg>
@@ -119,10 +185,13 @@ export default function GuruQuizzesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingQuiz, setEditingQuiz] = useState<QuizItem | null>(null);
   const [form, setForm] = useState<QuizForm>(defaultForm());
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentRemoved, setAttachmentRemoved] = useState(false);
   const [formError, setFormError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [deletingQuiz, setDeletingQuiz] = useState<QuizItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
 
   async function loadData(showLoading: boolean) {
     if (showLoading) setIsLoading(true);
@@ -190,6 +259,8 @@ export default function GuruQuizzesPage() {
   function openCreateModal() {
     setEditingQuiz(null);
     setForm(defaultForm());
+    setAttachmentFile(null);
+    setAttachmentRemoved(false);
     setFormError("");
     setIsModalOpen(true);
   }
@@ -199,9 +270,12 @@ export default function GuruQuizzesPage() {
     setForm({
       teachingKey: quiz.ClassID == null ? "" : `${quiz.SubjectID}:${quiz.ClassID}`,
       title: quiz.Title,
+      semester: quiz.Semester === "Ganjil" || quiz.Semester === "Genap" ? quiz.Semester : "",
+      academicYear: quiz.AcademicYear ?? "",
+      instructions: quiz.Instructions ?? "",
       quizType: quiz.QuizType === "ujian" ? "ujian" : "kuis",
-      startTime: toLocalDateTime(quiz.StartTime),
-      endTime: toLocalDateTime(quiz.EndTime),
+      startTime: toWibDateTime(quiz.StartTime),
+      endTime: toWibDateTime(quiz.EndTime),
       isTimed: quiz.IsTimed,
       durationMin: quiz.DurationMin > 0 ? String(quiz.DurationMin) : "",
       resultMode: quiz.ResultMode === "after_submit" || quiz.ResultMode === "after_publish"
@@ -209,8 +283,39 @@ export default function GuruQuizzesPage() {
         : "hidden",
       showAnswerKey: quiz.ShowAnswerKey,
     });
+    setAttachmentFile(null);
+    setAttachmentRemoved(false);
     setFormError("");
     setIsModalOpen(true);
+  }
+
+  function chooseAttachment() {
+    if (!attachmentInputRef.current || isSaving) return;
+    attachmentInputRef.current.value = "";
+    attachmentInputRef.current.click();
+  }
+
+  function handleAttachmentSelection(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+
+    const validationError = validateAttachmentFile(file);
+    if (validationError) {
+      event.currentTarget.value = "";
+      setFormError(validationError);
+      return;
+    }
+
+    setAttachmentFile(file);
+    setAttachmentRemoved(false);
+    setFormError("");
+  }
+
+  function removeAttachment() {
+    setAttachmentFile(null);
+    setAttachmentRemoved(true);
+    setFormError("");
+    if (attachmentInputRef.current) attachmentInputRef.current.value = "";
   }
 
   function updateQuizType(quizType: QuizType) {
@@ -236,17 +341,21 @@ export default function GuruQuizzesPage() {
       setFormError("Judul kuis atau ujian wajib diisi.");
       return;
     }
-    const start = new Date(form.startTime);
-    const end = new Date(form.endTime);
-    if (!form.startTime || Number.isNaN(start.getTime())) {
+    if (!form.semester || !/^\d{4}\/\d{4}$/.test(form.academicYear.trim())) {
+      setFormError("Pilih semester dan isi tahun ajaran dengan format YYYY/YYYY.");
+      return;
+    }
+    const start = parseWibDateTime(form.startTime);
+    const end = parseWibDateTime(form.endTime);
+    if (!form.startTime || !start) {
       setFormError("Waktu mulai wajib diisi dengan tanggal yang valid.");
       return;
     }
-    if (!form.endTime || Number.isNaN(end.getTime())) {
+    if (!form.endTime || !end) {
       setFormError("Waktu selesai wajib diisi dengan tanggal yang valid.");
       return;
     }
-    if (end <= start) {
+    if (end.getTime() <= start.getTime()) {
       setFormError("Waktu selesai harus setelah waktu mulai.");
       return;
     }
@@ -255,13 +364,38 @@ export default function GuruQuizzesPage() {
       setFormError("Durasi menit wajib diisi dengan angka lebih besar dari 0 untuk kuis ber-timer.");
       return;
     }
+    if (attachmentFile) {
+      const attachmentError = validateAttachmentFile(attachmentFile);
+      if (attachmentError) {
+        setFormError(attachmentError);
+        return;
+      }
+    }
 
     setIsSaving(true);
     try {
+      let attachmentUrl = editingQuiz?.AttachmentURL ?? "";
+      let attachmentName = editingQuiz?.AttachmentURL
+        ? editingQuiz.AttachmentName ?? ""
+        : "";
+      if (attachmentRemoved) {
+        attachmentUrl = "";
+        attachmentName = "";
+      } else if (attachmentFile) {
+        const uploadedFile = await uploadFile(attachmentFile);
+        attachmentUrl = uploadedFile.file_url;
+        attachmentName = uploadedFile.file_name;
+      }
+
       const body = {
         subject_id: option.subjectId,
         class_id: option.classId,
         title,
+        semester: form.semester,
+        academic_year: form.academicYear.trim(),
+        instructions: form.instructions.trim(),
+        attachment_url: attachmentUrl,
+        attachment_name: attachmentName,
         quiz_type: form.quizType,
         is_timed: form.isTimed,
         duration_min: durationMin,
@@ -314,15 +448,17 @@ export default function GuruQuizzesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px]">
+    <div className="relative mx-auto max-w-[1440px]">
       <PageHeader
         actions={(
           <button
-            className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
+            className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm shadow-brand/20 transition-all hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
             onClick={openCreateModal}
             type="button"
           >
-            <span className="size-[18px]"><QuizIcon /></span>
+            <span className="flex size-[18px] shrink-0 items-center justify-center">
+              <QuizIcon className="size-[18px]" />
+            </span>
             Buat Kuis/Ujian
           </button>
         )}
@@ -335,11 +471,11 @@ export default function GuruQuizzesPage() {
         <p className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{pageError}</p>
       )}
 
-      <section className="mb-5 flex flex-col gap-3 rounded-lg border border-line bg-white p-4 sm:flex-row sm:flex-wrap sm:items-center">
+      <section className="mb-5 flex flex-col gap-3 rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-brand/5 sm:p-6 sm:flex-row sm:flex-wrap sm:items-center">
         <label className="block w-full sm:w-auto">
           <span className="sr-only">Filter kelas</span>
           <select
-            className="h-11 w-full min-w-44 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+            className="h-11 w-full min-w-44 rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
             onChange={(event) => {
               setClassFilter(event.target.value);
               setCurrentPage(1);
@@ -353,7 +489,7 @@ export default function GuruQuizzesPage() {
         <label className="block w-full sm:w-auto">
           <span className="sr-only">Filter mata pelajaran</span>
           <select
-            className="h-11 w-full min-w-48 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+            className="h-11 w-full min-w-48 rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
             onChange={(event) => {
               setSubjectFilter(event.target.value);
               setCurrentPage(1);
@@ -367,7 +503,7 @@ export default function GuruQuizzesPage() {
         <label className="block w-full sm:w-auto">
           <span className="sr-only">Filter jenis</span>
           <select
-            className="h-11 w-full min-w-36 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+            className="h-11 w-full min-w-36 rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
             onChange={(event) => {
               setTypeFilter(event.target.value as TypeFilter);
               setCurrentPage(1);
@@ -390,9 +526,13 @@ export default function GuruQuizzesPage() {
         />
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-line bg-white">
+      <aside className="mb-5 rounded-lg border border-brand/20 bg-brand/5 px-4 py-3.5 text-sm leading-6 text-ink">
+        Kuis dan ujian disusun di dalam aplikasi: atur pengaturannya di sini, lalu isi soal di halaman Susun Soal. Jika ujian Anda berupa dokumen yang dijawab siswa dengan mengunggah file, buat sebagai Tugas/Projek di menu Tugas &amp; Projek.
+      </aside>
+
+      <section className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm shadow-brand/5">
         {isLoading ? (
-          <div className="p-5"><TableSkeleton columns={7} rows={8} /></div>
+          <div className="p-5"><TableSkeleton columns={8} rows={8} /></div>
         ) : filteredQuizzes.length === 0 ? (
           <EmptyState
             description={quizzes.length === 0 ? "Buat kuis atau ujian untuk mengukur pemahaman siswa." : "Ubah filter atau kata pencarian untuk melihat kuis dan ujian lainnya."}
@@ -402,14 +542,15 @@ export default function GuruQuizzesPage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1320px] border-collapse text-left">
-                <thead className="bg-surface/80">
+              <table className="w-full min-w-[1450px] border-collapse text-left">
+                <thead className="bg-brand/[0.06]">
                   <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                     <th className="px-5 py-3.5">Judul</th>
                     <th className="px-5 py-3.5">Mapel</th>
                     <th className="px-5 py-3.5">Kelas</th>
                     <th className="px-5 py-3.5">Jadwal</th>
                     <th className="px-5 py-3.5">Durasi</th>
+                    <th className="px-5 py-3.5">Soal</th>
                     <th className="px-5 py-3.5">Tampilan Hasil</th>
                     <th className="px-5 py-3.5 text-right">Aksi</th>
                   </tr>
@@ -426,7 +567,7 @@ export default function GuruQuizzesPage() {
                       "-";
 
                     return (
-                      <tr className="transition-colors hover:bg-surface/50" key={quiz.ID}>
+                      <tr className="transition-colors hover:bg-brand/[0.04]" key={quiz.ID}>
                         <td className="max-w-64 px-5 py-4">
                           <p className="truncate text-sm font-semibold text-ink">{quiz.Title}</p>
                           <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${quiz.QuizType === "ujian" ? "bg-brand/10 text-brand-dark" : "bg-surface text-muted"}`}>
@@ -437,6 +578,23 @@ export default function GuruQuizzesPage() {
                         <td className="px-5 py-4 text-sm text-ink">{quiz.ClassID == null ? "Belum ada kelas" : className ?? "-"}</td>
                         <td className="whitespace-nowrap px-5 py-4 text-sm text-ink">{formatSchedule(quiz.StartTime, quiz.EndTime)}</td>
                         <td className="whitespace-nowrap px-5 py-4 text-sm text-ink">{quiz.IsTimed ? `${quiz.DurationMin} menit` : "Tanpa batas"}</td>
+                        <td className="px-5 py-4">
+                          {(quiz.QuestionCount ?? 0) === 0 ? (
+                            <div className="flex flex-col items-start gap-2">
+                              <span className="inline-flex rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted">Belum ada soal</span>
+                              <Link
+                                className="inline-flex min-h-8 items-center rounded-lg border border-line px-2.5 text-xs font-semibold text-brand-dark transition-colors hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                                href={`/guru/quizzes/${quiz.ID}`}
+                              >
+                                Tambah Soal
+                              </Link>
+                            </div>
+                          ) : (
+                            <span className="whitespace-nowrap text-sm text-ink">
+                              {quiz.QuestionCount ?? 0} soal, {quiz.MaxScore ?? 0} poin
+                            </span>
+                          )}
+                        </td>
                         <td className="px-5 py-4">
                           <div className="flex flex-col items-start gap-1.5">
                             <span className="text-sm text-ink">{resultModeLabel(quiz.ResultMode)}</span>
@@ -451,7 +609,7 @@ export default function GuruQuizzesPage() {
                               className="inline-flex min-h-9 items-center rounded-lg px-2.5 text-xs font-semibold text-brand-dark transition-colors hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                               href={`/guru/quizzes/${quiz.ID}`}
                             >
-                              Kelola
+                              Susun Soal &amp; Hasil
                             </Link>
                             <button
                               aria-label={`Edit ${quiz.QuizType === "ujian" ? "ujian" : "kuis"} ${quiz.Title}`}
@@ -490,12 +648,23 @@ export default function GuruQuizzesPage() {
           }}
           maxWidth="max-w-3xl"
         >
-          <form className="mt-6 space-y-4" onSubmit={(event) => void handleSubmit(event)}>
+          <div aria-label="Tahapan kuis dan ujian" className="mt-5 mb-2 flex items-center gap-3 text-xs font-semibold sm:text-sm">
+            <span className="inline-flex items-center gap-2 rounded-full bg-brand/10 px-3 py-1.5 text-brand-dark">
+              <span className="grid size-5 place-items-center rounded-full bg-brand text-[11px] text-white">1</span>
+              Pengaturan
+            </span>
+            <span aria-hidden="true" className="h-px flex-1 bg-line" />
+            <span className="inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-muted">
+              <span className="grid size-5 place-items-center rounded-full border border-line text-[11px]">2</span>
+              Susun Soal
+            </span>
+          </div>
+          <form className="mt-4 max-h-[calc(100dvh-12rem)] space-y-4 overflow-y-auto overscroll-contain pr-1" onSubmit={(event) => void handleSubmit(event)}>
             {formError && <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{formError}</p>}
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-ink">Mapel — Kelas <span className="text-red-600">*</span></span>
               <select
-                className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                 disabled={isSaving}
                 onChange={(event) => setForm((current) => ({ ...current, teachingKey: event.target.value }))}
                 required
@@ -508,7 +677,7 @@ export default function GuruQuizzesPage() {
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-ink">Judul <span className="text-red-600">*</span></span>
               <input
-                className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition placeholder:text-muted/75 focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                 disabled={isSaving}
                 onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
                 required
@@ -517,9 +686,91 @@ export default function GuruQuizzesPage() {
             </label>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-ink">Semester <span className="text-red-600">*</span></span>
+                <select
+                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
+                  disabled={isSaving}
+                  onChange={(event) => setForm((current) => ({ ...current, semester: event.target.value as QuizForm["semester"] }))}
+                  required
+                  value={form.semester}
+                >
+                  <option value="">Pilih semester</option>
+                  <option value="Ganjil">Ganjil</option>
+                  <option value="Genap">Genap</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-ink">Tahun Ajaran <span className="text-red-600">*</span></span>
+                <input
+                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
+                  disabled={isSaving}
+                  onChange={(event) => setForm((current) => ({ ...current, academicYear: event.target.value }))}
+                  pattern="\d{4}/\d{4}"
+                  placeholder="YYYY/YYYY"
+                  required
+                  value={form.academicYear}
+                />
+              </label>
+            </div>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-ink">Petunjuk Pengerjaan</span>
+              <textarea
+                className="min-h-24 w-full rounded-xl border border-line/80 bg-surface/50 px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted/75 focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
+                disabled={isSaving}
+                onChange={(event) => setForm((current) => ({ ...current, instructions: event.target.value }))}
+                value={form.instructions}
+              />
+            </label>
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-ink">Lampiran Pendukung (opsional)</span>
+              <p className="text-xs leading-5 text-muted">
+                Untuk bahan bacaan, gambar, atau lembar referensi yang dibutuhkan siswa saat mengerjakan. Soal itu sendiri dibuat di langkah berikutnya.
+              </p>
+              <input
+                accept={attachmentAccept}
+                aria-label="Pilih lampiran pendukung"
+                className="sr-only"
+                disabled={isSaving}
+                onChange={handleAttachmentSelection}
+                ref={attachmentInputRef}
+                type="file"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="min-w-0 flex-1 truncate text-sm text-muted">
+                  {attachmentFile
+                    ? `File dipilih: ${attachmentFile.name}`
+                    : editingQuiz?.AttachmentURL && !attachmentRemoved
+                      ? `Lampiran tersimpan: ${editingQuiz.AttachmentName || "Lampiran pendukung"}`
+                      : attachmentRemoved
+                        ? "Lampiran akan dihapus saat kuis disimpan."
+                        : "Belum ada lampiran."}
+                </p>
+                <button
+                  className="min-h-9 rounded-lg border border-line px-3 text-xs font-semibold text-brand-dark transition-colors hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={isSaving}
+                  onClick={chooseAttachment}
+                  type="button"
+                >
+                  {attachmentFile || (editingQuiz?.AttachmentURL && !attachmentRemoved) ? "Ganti" : "Pilih file"}
+                </button>
+                {(attachmentFile || (editingQuiz?.AttachmentURL && !attachmentRemoved)) && (
+                  <button
+                    className="min-h-9 rounded-lg px-3 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={isSaving}
+                    onClick={removeAttachment}
+                    type="button"
+                  >
+                    Hapus lampiran
+                  </button>
+                )}
+              </div>
+              <p className="text-xs text-muted">Format: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, ZIP, RAR, PNG, JPG, JPEG. Maksimal 10 MB.</p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-ink">Jenis</span>
                 <select
-                  className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                   disabled={isSaving}
                   onChange={(event) => updateQuizType(event.target.value as QuizType)}
                   value={form.quizType}
@@ -531,7 +782,7 @@ export default function GuruQuizzesPage() {
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-ink">Tampilan Hasil ke Siswa</span>
                 <select
-                  className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                   disabled={isSaving}
                   onChange={(event) => setForm((current) => ({ ...current, resultMode: event.target.value as ResultMode }))}
                   value={form.resultMode}
@@ -546,7 +797,7 @@ export default function GuruQuizzesPage() {
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-ink">Mulai <span className="text-red-600">*</span></span>
                 <input
-                  className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                   disabled={isSaving}
                   onChange={(event) => setForm((current) => ({ ...current, startTime: event.target.value }))}
                   required
@@ -557,7 +808,7 @@ export default function GuruQuizzesPage() {
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-ink">Selesai <span className="text-red-600">*</span></span>
                 <input
-                  className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                   disabled={isSaving}
                   onChange={(event) => setForm((current) => ({ ...current, endTime: event.target.value }))}
                   required
@@ -588,7 +839,7 @@ export default function GuruQuizzesPage() {
                 <label className="mt-4 block max-w-xs">
                   <span className="mb-1.5 block text-sm font-medium text-ink">Durasi menit <span className="text-red-600">*</span></span>
                   <input
-                    className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                    className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                     disabled={isSaving}
                     min="1"
                     onChange={(event) => setForm((current) => ({ ...current, durationMin: event.target.value }))}
@@ -623,11 +874,15 @@ export default function GuruQuizzesPage() {
                 Batal
               </button>
               <button
-                className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 rounded-xl bg-brand px-5 text-sm font-semibold text-white shadow-sm shadow-brand/20 transition-all hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={isSaving || teachingOptions.length === 0}
                 type="submit"
               >
-                {isSaving ? "Menyimpan..." : "Simpan"}
+                {isSaving
+                  ? "Menyimpan..."
+                  : editingQuiz
+                    ? "Simpan Perubahan"
+                    : "Simpan dan Lanjut Susun Soal"}
               </button>
             </div>
           </form>

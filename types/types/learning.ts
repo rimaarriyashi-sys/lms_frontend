@@ -31,6 +31,9 @@ export interface AssignmentItem {
   Title: string;
   Description?: string;
   Type?: string; // "tugas" | "projek"
+  AssessmentCategory?: "tugas" | "ujian" | string;
+  Semester?: string;
+  AcademicYear?: string;
   Deadline: string;
   MaxScore: number;
   GradesPublished?: boolean;
@@ -47,6 +50,8 @@ export interface QuizItem {
   TeacherID: string;
   Title: string;
   QuizType: string; // "kuis" | "ujian"
+  Semester?: string;
+  AcademicYear?: string;
   IsTimed: boolean;
   DurationMin: number;
   StartTime: string;
@@ -71,8 +76,10 @@ export interface QuestionItem {
   OptionB?: string;
   OptionC?: string;
   OptionD?: string;
+  OptionE?: string;
   CorrectOption?: string;
   Score: number;
+  PenaltyScore?: number;
 }
 
 export interface QuizAttempt {
@@ -151,6 +158,70 @@ export interface GenerateGradesResponse {
   data: GradeRow[];
 }
 
+export interface ViewerAssignment {
+  id: number;
+  title: string;
+  description: string;
+  type: "tugas" | "projek" | string;
+  assessment_category: "tugas" | "ujian" | string;
+  deadline: string;
+  max_score: number;
+  subject_id: number;
+  subject_name: string;
+  class_id: number | null;
+  class_name: string;
+  teacher_id: string;
+  teacher_name: string;
+  semester: string;
+  academic_year: string;
+  created_at: string;
+}
+
+export interface ViewerQuiz {
+  id: number;
+  title: string;
+  quiz_type: "kuis" | "ujian" | string;
+  subject_id: number;
+  subject_name: string;
+  class_id: number | null;
+  class_name: string;
+  teacher_id: string;
+  teacher_name: string;
+  semester: string;
+  academic_year: string;
+  is_timed: boolean;
+  duration_min: number;
+  start_time: string;
+  end_time: string;
+}
+
+export interface GradePreviewWeights {
+  quiz: number;
+  task: number;
+  exam: number;
+}
+
+export interface GradePreviewRow {
+  student_id: string;
+  student_name: string;
+  student_nis: string;
+  task_avg: number | null;
+  quiz_avg: number | null;
+  exam_avg: number | null;
+  final_score: number | null;
+  task_count: number;
+  quiz_count: number;
+  exam_count: number;
+}
+
+export interface GradePreviewResponse {
+  data: GradePreviewRow[];
+  weights: GradePreviewWeights;
+  is_official: false;
+  semester: string;
+  academic_year: string;
+}
+
 export interface EssayGradeResult {
   message: string;
   total_score: number;
@@ -200,6 +271,7 @@ export interface StudentQuestion {
   option_b: string;
   option_c: string;
   option_d: string;
+  option_e: string;
   score: number;
 }
 
@@ -252,6 +324,7 @@ export interface ReviewItem {
   option_b: string;
   option_c: string;
   option_d: string;
+  option_e: string;
   max_score: number;
   selected_option: string;
   essay_answer: string;

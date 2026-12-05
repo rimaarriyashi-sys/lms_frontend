@@ -16,15 +16,15 @@ export default function PageHeader({
   actions,
 }: PageHeaderProps) {
   return (
-    <div className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+    <div className="nx-page-header mb-8 flex flex-col gap-5 border-b border-line/80 pb-6 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
       <div className="min-w-0">
-        <p className="mb-1 text-sm font-medium text-brand">{eyebrow}</p>
-        <h1 className="font-[family-name:var(--font-fraunces)] text-2xl leading-tight font-semibold text-ink sm:text-3xl">
+        <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-brand">{eyebrow}</p>
+        <h1 className="font-[family-name:var(--font-fraunces)] text-3xl leading-[1.12] font-semibold tracking-[-0.025em] text-ink sm:text-4xl">
           {title}
         </h1>
-        <p className="mt-2 text-sm leading-6 text-muted">{description}</p>
+        <p className="mt-3 max-w-3xl text-sm leading-6 text-muted sm:text-[15px]">{description}</p>
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">{actions}</div>}
     </div>
   );
 }

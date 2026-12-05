@@ -24,7 +24,7 @@ export default function Home() {
   return (
     <>
       <Header onOpenLogin={() => openLogin()} />
-      <main>
+      <main className="nx-landing overflow-hidden">
         <Hero onOpenLogin={() => openLogin()} />
         <StatsBand />
         <Features />

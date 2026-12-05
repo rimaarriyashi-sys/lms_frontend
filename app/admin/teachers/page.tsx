@@ -139,8 +139,8 @@ export default function AdminTeachersPage() {
 
       {pageError && <p className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{pageError}</p>}
 
-      <section className="overflow-hidden rounded-lg border border-line bg-white">
-        <div className="border-b border-line p-4 sm:p-5">
+      <section className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm shadow-ink/5">
+        <div className="border-b border-line/80 bg-gradient-to-r from-brand/5 via-white to-white p-4 sm:p-5">
           <SearchInput
             label="Cari nama atau mapel"
             onChange={(value) => {
@@ -163,7 +163,7 @@ export default function AdminTeachersPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] border-collapse text-left">
-              <thead className="bg-surface/80">
+              <thead className="bg-gradient-to-r from-brand/10 via-brand/5 to-surface">
                 <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                   <th className="px-5 py-3.5">Nama</th>
                   <th className="px-5 py-3.5">NIP</th>
@@ -173,7 +173,7 @@ export default function AdminTeachersPage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {visibleRows.map(({ teacher, subjects: subjectNames, homeroomClasses }) => (
-                  <tr key={teacher.ID} className="transition-colors hover:bg-surface/50">
+                  <tr key={teacher.ID} className="transition-colors hover:bg-brand/5">
                     <td className="px-5 py-4">
                       <p className="text-sm font-semibold text-ink">{teacher.Name}</p>
                       <p className="mt-0.5 text-xs text-muted">{teacher.Email}</p>

@@ -23,9 +23,10 @@ const navigation = [
     icon: "teacher",
     children: [
       { label: "Mata Pelajaran", href: "/admin/subjects", icon: "book" },
-      { label: "Data Guru", href: "/admin/teachers", icon: "teacher" },
+      { label: "Pengampu Mapel", href: "/admin/teaching", icon: "teacher" },
     ],
   },
+  { label: "Data Guru", href: "/admin/teachers", icon: "teacher" },
   { label: "Data Siswa", href: "/admin/students", icon: "student" },
 ] as const;
 
@@ -126,13 +127,14 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   }
 
   if (!isAuthorized) return null;
+  const displayUserName = userName === "Super Admin" ? "Admin" : userName;
 
   return (
-    <div className="min-h-screen bg-surface text-ink">
+    <div className="workspace-shell min-h-screen bg-surface text-ink">
       {isMobileMenuOpen && <button type="button" aria-label="Tutup menu" className="fixed inset-0 z-30 bg-ink/40 lg:hidden" onClick={() => setIsMobileMenuOpen(false)} />}
-      <aside id="admin-sidebar" className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col bg-brand px-5 py-6 text-white transition-transform duration-200 ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"} ${isDesktopSidebarOpen ? "lg:translate-x-0" : "lg:-translate-x-full"}`}>
-        <Link href="/admin" className="mb-9 flex items-center gap-3" aria-label="NexaEdu Dashboard Admin">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-white/10 text-sm font-bold font-[family-name:var(--font-fraunces)]">NE</span>
+      <aside id="admin-sidebar" className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-white/10 bg-gradient-to-b from-brand-dark via-brand to-brand-dark px-5 py-6 text-white shadow-2xl transition-transform duration-200 motion-reduce:transition-none ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"} ${isDesktopSidebarOpen ? "lg:translate-x-0" : "lg:-translate-x-full"}`}>
+        <Link href="/admin" className="mb-9 flex items-center gap-3 rounded-xl px-2 py-1" aria-label="NexaEdu Dashboard Admin">
+          <span className="flex size-11 items-center justify-center rounded-xl border border-white/20 bg-white/15 text-sm font-bold font-[family-name:var(--font-fraunces)] shadow-sm">NE</span>
           <span>
             <span className="block text-lg font-semibold leading-tight">NexaEdu</span>
             <span className="mt-1 block text-xs text-white/70">Administrator</span>
@@ -140,7 +142,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </Link>
 
         <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/55">Menu utama</p>
-        <nav aria-label="Navigasi admin" className="space-y-1">
+        <nav aria-label="Navigasi admin" className="space-y-1.5">
           {navigation.map((item) => {
             if ("children" in item) {
               const activeChild = item.children.some((child) => pathname.startsWith(child.href));
@@ -152,7 +154,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                   <button
                     aria-controls={groupId}
                     aria-expanded={isExpanded}
-                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${activeChild ? "bg-white/15 font-semibold text-white" : "text-white/80 hover:bg-white/10 hover:text-white"}`}
+                    className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none ${activeChild ? "bg-white/15 font-semibold text-white" : "text-white/80 hover:bg-white/10 hover:text-white"}`}
                     onClick={() => setExpandedGroups((current) => ({ ...current, [item.label]: !isExpanded }))}
                     type="button"
                   >
@@ -169,7 +171,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                         return (
                           <Link
                             aria-current={isActive ? "page" : undefined}
-                            className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${isActive ? "bg-white text-brand-dark font-semibold shadow-sm" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
+                            className={`flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none ${isActive ? "bg-white font-semibold text-brand-dark shadow-sm" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
                             href={child.href}
                             key={child.href}
                             onClick={() => setIsMobileMenuOpen(false)}
@@ -187,7 +189,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
             const isActive = item.href === "/admin" ? pathname === item.href : pathname.startsWith(item.href);
             return (
-              <Link key={item.href} href={item.href} onClick={() => setIsMobileMenuOpen(false)} aria-current={isActive ? "page" : undefined} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${isActive ? "bg-white text-brand-dark font-semibold shadow-sm" : "text-white/80 hover:bg-white/10 hover:text-white"}`}>
+              <Link key={item.href} href={item.href} onClick={() => setIsMobileMenuOpen(false)} aria-current={isActive ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none ${isActive ? "bg-white font-semibold text-brand-dark shadow-sm" : "text-white/80 hover:bg-white/10 hover:text-white"}`}>
                 <span className="size-[18px] shrink-0"><NavigationIcon name={item.icon} /></span>
                 {item.label}
               </Link>
@@ -196,25 +198,25 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="mt-auto border-t border-white/15 pt-5">
-          <p className="truncate px-3 text-sm font-medium">{userName}</p>
+          <p className="truncate px-3 text-sm font-medium">{displayUserName}</p>
           <p className="mt-1 px-3 text-xs text-white/65">Administrator</p>
-          <button type="button" onClick={handleLogout} className="mt-4 flex w-full items-center gap-3 rounded-lg bg-brand-dark px-3 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-dark/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-            <svg aria-hidden="true" className="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M10 17l5-5-5-5M15 12H3M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></svg>
+          <button type="button" onClick={handleLogout} className="mt-4 flex min-h-11 w-full items-center gap-3 rounded-xl border border-white/10 bg-brand-dark px-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-dark/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none">
+            <svg aria-hidden="true" className="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></svg>
             Keluar
           </button>
         </div>
       </aside>
 
       <div className={`min-h-screen transition-[padding] duration-200 ${isDesktopSidebarOpen ? "lg:pl-[260px]" : "lg:pl-0"}`}>
-        <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between border-b border-line bg-canvas px-5 sm:px-8">
+        <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between border-b border-line/80 bg-white/85 px-5 backdrop-blur-md sm:px-8">
           <div className="flex items-center gap-3">
-            <button type="button" aria-controls="admin-sidebar" aria-label="Buka atau tutup sidebar" className="flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand" onClick={toggleSidebar}>
-              <span className="size-5"><MenuIcon close={isMobileMenuOpen || !isDesktopSidebarOpen} /></span>
+            <button type="button" aria-controls="admin-sidebar" aria-label="Buka atau tutup sidebar" className="flex size-10 items-center justify-center rounded-xl border border-line/80 bg-white text-muted shadow-sm transition-colors hover:border-brand/30 hover:bg-brand/5 hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none" onClick={toggleSidebar}>
+              <span className="size-5"><MenuIcon close={isMobileMenuOpen} /></span>
             </button>
           </div>
           <div className="flex items-center gap-3 sm:gap-5">
             <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-brand/10 text-xs font-bold text-brand">
-              {userName
+              {displayUserName
                 .trim()
                 .split(/\s+/)
                 .slice(0, 2)
@@ -223,12 +225,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 .toUpperCase()}
             </span>
             <div className="text-right">
-              <p className="max-w-36 truncate text-sm font-semibold">{userName}</p>
+              <p className="max-w-36 truncate text-sm font-semibold">{displayUserName}</p>
               <p className="text-xs text-muted">Administrator</p>
             </div>
           </div>
         </header>
-        <main className="px-5 py-7 sm:px-8 sm:py-9">{children}</main>
+        <main className="workspace-main min-h-[calc(100vh-72px)] bg-surface/50 px-4 py-6 sm:px-7 sm:py-8 xl:px-10">{children}</main>
       </div>
     </div>
   );

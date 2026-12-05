@@ -23,13 +23,13 @@ function StudentIcon() {
 
 function StudentsLoading() {
   return (
-    <div className="mx-auto max-w-[1440px]">
+    <div className="relative mx-auto max-w-[1440px]">
       <PageHeader
         description="Lihat daftar siswa dari kelas yang Anda ampu."
         eyebrow="Area guru"
         title="Data Siswa"
       />
-      <div className="rounded-lg border border-line bg-white p-5">
+      <div className="rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-brand/5 sm:p-6">
         <TableSkeleton columns={3} rows={8} />
       </div>
     </div>
@@ -102,7 +102,7 @@ function StudentsContent() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px]">
+    <div className="relative mx-auto max-w-[1440px]">
       <PageHeader
         description="Lihat daftar siswa dari kelas yang Anda ampu."
         eyebrow="Area guru"
@@ -115,11 +115,11 @@ function StudentsContent() {
         </p>
       )}
 
-      <section className="mb-5 flex flex-col gap-3 rounded-lg border border-line bg-white p-4 sm:flex-row sm:flex-wrap sm:items-center">
+      <section className="mb-5 flex flex-col gap-3 rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-brand/5 sm:p-6 sm:flex-row sm:flex-wrap sm:items-center">
         <label className="block w-full sm:w-auto">
           <span className="sr-only">Filter kelas</span>
           <select
-            className="h-11 w-full min-w-48 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+            className="h-11 w-full min-w-48 rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
             onChange={(event) => updateClassFilter(event.target.value)}
             value={classFilter}
           >
@@ -137,7 +137,7 @@ function StudentsContent() {
         />
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-line bg-white">
+      <section className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm shadow-brand/5">
         {isLoading ? (
           <div className="p-5"><TableSkeleton columns={3} rows={8} /></div>
         ) : filteredStudents.length === 0 ? (
@@ -154,7 +154,7 @@ function StudentsContent() {
           <>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] border-collapse text-left">
-                <thead className="bg-surface/80">
+                <thead className="bg-brand/[0.06]">
                   <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                     <th className="px-5 py-3.5">Nama</th>
                     <th className="px-5 py-3.5">NIS</th>
@@ -163,7 +163,7 @@ function StudentsContent() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {visibleStudents.map((student) => (
-                    <tr className="transition-colors hover:bg-surface/50" key={student.ID}>
+                    <tr className="transition-colors hover:bg-brand/[0.04]" key={student.ID}>
                       <td className="px-5 py-4">
                         <p className="text-sm font-semibold text-ink">{student.Name}</p>
                         <p className="mt-1 text-xs text-muted">{student.Email}</p>

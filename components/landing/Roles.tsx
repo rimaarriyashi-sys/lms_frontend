@@ -62,13 +62,13 @@ export default function Roles({ onOpenLogin }: RolesProps) {
           </p>
         </div>
 
-        <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:mt-12 lg:grid-cols-3 lg:gap-4 xl:grid-cols-5">
+        <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:mt-12 lg:grid-cols-5 lg:gap-4">
           {roles.map((role, index) => (
             <article
-              className="flex min-h-[250px] flex-col rounded-2xl border border-line bg-white p-5 transition-colors hover:border-brand/40 sm:p-6"
+              className="flex min-h-[250px] flex-col rounded-2xl border border-line bg-white p-5 shadow-[0_14px_40px_-32px_rgba(17,17,17,0.28)] transition duration-200 hover:-translate-y-1 hover:border-brand/35 hover:shadow-[0_18px_44px_-30px_rgba(152,107,149,0.32)] motion-reduce:transform-none motion-reduce:transition-none sm:p-6"
               key={role.id}
             >
-              <span className="grid size-10 place-items-center rounded-full bg-brand/10 font-[family-name:var(--font-fraunces)] text-sm font-semibold text-brand">
+              <span className="grid size-11 place-items-center rounded-xl bg-brand/10 ring-1 ring-brand/10 font-[family-name:var(--font-fraunces)] text-sm font-semibold text-brand">
                 0{index + 1}
               </span>
               <h3 className="mt-4 text-base font-semibold text-ink sm:text-lg">
@@ -81,7 +81,7 @@ export default function Roles({ onOpenLogin }: RolesProps) {
                 {role.permissions}
               </p>
               <button
-                className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-lg bg-brand/10 px-3.5 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-brand/10 px-3.5 text-center text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                 onClick={() => onOpenLogin(role.id)}
                 type="button"
               >

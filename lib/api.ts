@@ -1,5 +1,16 @@
 const API_BASE_URL = "http://localhost:8080";
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly data: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 export async function apiFetch<T>(
   endpoint: string,
   options: RequestInit = {},
@@ -39,7 +50,7 @@ export async function apiFetch<T>(
         ? data.error
         : `Request failed with status ${response.status}`;
 
-    throw new Error(errorMessage);
+    throw new ApiError(errorMessage, response.status, data);
   }
 
   return data as T;

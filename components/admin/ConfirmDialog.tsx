@@ -24,7 +24,7 @@ export default function ConfirmDialog({
   return (
     <Modal title={title} onClose={onCancel} maxWidth="max-w-md">
       <div className="mt-6 text-center">
-        <span className="mx-auto grid size-14 place-items-center rounded-full bg-red-50 text-red-600">
+        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-red-50 text-red-600">
           <svg
             aria-hidden="true"
             className="size-7"
@@ -39,8 +39,8 @@ export default function ConfirmDialog({
             <path d="M12 9v4.5M12 17h.01" />
           </svg>
         </span>
-        <p className="mt-4 text-sm leading-6 text-muted">{message}</p>
-        <div className="mt-7 flex justify-center gap-3">
+        <p className="mx-auto mt-4 max-w-sm text-sm leading-6 text-muted">{message}</p>
+        <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
           <button
             className="min-h-11 rounded-lg border border-line px-5 text-sm font-semibold text-ink transition hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             onClick={onCancel}

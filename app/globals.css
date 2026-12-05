@@ -18,3 +18,525 @@ body {
   background-color: var(--color-canvas);
   color: var(--color-ink);
 }
+
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button:not(:disabled), a[href] { transition-duration: 180ms; }
+
+.nx-landing {
+  background: radial-gradient(ellipse at 8% 8%, color-mix(in srgb, var(--color-brand) 7%, transparent), transparent 30rem), var(--color-canvas);
+}
+.nx-landing section[id] { scroll-margin-top: 5.5rem; }
+.nx-landing article { transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease; }
+.nx-landing article:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 20px 48px -34px color-mix(in srgb, var(--color-brand-dark) 55%, transparent);
+}
+.nx-dashboard { animation: nx-enter 420ms cubic-bezier(.2,.75,.25,1) both; }
+.nx-viewer-welcome {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at 92% 10%, color-mix(in srgb, var(--color-brand) 16%, transparent), transparent 15rem), linear-gradient(125deg, white, color-mix(in srgb, var(--color-brand) 8%, white));
+}
+.nx-viewer-welcome::after {
+  position: absolute; right: -3rem; bottom: -5rem; width: 13rem; height: 13rem;
+  border: 1px solid color-mix(in srgb, var(--color-brand) 18%, transparent); border-radius: 9999px;
+  box-shadow: 0 0 0 1.5rem color-mix(in srgb, var(--color-brand) 5%, transparent); content: ""; pointer-events: none;
+}
+.nx-viewer-welcome > * { position: relative; z-index: 1; }
+.nx-viewer-card:nth-child(3n + 1) { border-top: 3px solid var(--color-brand); }
+.nx-viewer-card:nth-child(3n + 2) { border-top: 3px solid color-mix(in srgb, var(--color-brand) 65%, white); }
+.nx-viewer-card:nth-child(3n) { border-top: 3px solid var(--color-brand-dark); }
+.nx-welcome { isolation: isolate; }
+.nx-welcome::after {
+  position: absolute; z-index: -1; right: -4rem; bottom: -8rem; width: 21rem; height: 21rem;
+  border: 1px solid color-mix(in srgb, white 24%, transparent); border-radius: 9999px;
+  box-shadow: 0 0 0 2rem color-mix(in srgb, white 5%, transparent), 0 0 0 4rem color-mix(in srgb, white 4%, transparent);
+  content: ""; pointer-events: none;
+}
+.nx-stat {
+  position: relative; overflow: hidden;
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+.nx-stat::after {
+  position: absolute; top: -2rem; right: -2rem; width: 6rem; height: 6rem; border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-brand) 8%, transparent); content: ""; pointer-events: none;
+}
+.nx-stat:hover {
+  transform: translateY(-3px); border-color: color-mix(in srgb, var(--color-brand) 34%, var(--color-line));
+  box-shadow: 0 18px 36px -28px color-mix(in srgb, var(--color-brand-dark) 55%, transparent);
+}
+.nx-panel { border-radius: 1.25rem; box-shadow: 0 14px 40px -34px rgb(17 17 17 / 28%); transition: box-shadow 180ms ease, border-color 180ms ease; }
+.workspace-main table { border-collapse: separate; border-spacing: 0; }
+.workspace-main thead th { background: linear-gradient(100deg, color-mix(in srgb, var(--color-brand) 10%, white), var(--color-surface)); color: var(--color-brand-dark); }
+.workspace-main tbody tr { transition: background-color 140ms ease; }
+.workspace-main tbody tr:hover { background-color: color-mix(in srgb, var(--color-brand) 5%, white); }
+.workspace-main section.rounded-2xl, .workspace-main article.rounded-2xl { box-shadow: 0 14px 38px -34px rgb(17 17 17 / 34%); }
+.nx-quick-link { transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease; }
+.nx-quick-link:hover { transform: translateY(-2px); box-shadow: 0 12px 24px -20px color-mix(in srgb, var(--color-brand-dark) 60%, transparent); }
+@keyframes nx-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+::selection {
+  background-color: color-mix(in srgb, var(--color-brand) 22%, transparent);
+  color: var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}
+
+/* NexaEdu workspace design system */
+:root {
+  --nx-radius-card: 1.35rem;
+  --nx-shadow-card: 0 18px 45px -34px rgb(56 37 56 / 30%);
+  --nx-shadow-float: 0 24px 55px -36px rgb(56 37 56 / 42%);
+}
+
+body { overflow-x: hidden; }
+
+.nx-landing {
+  background: radial-gradient(ellipse at 8% 6%, rgb(152 107 149 / 10%), transparent 34rem),
+    radial-gradient(ellipse at 93% 38%, rgb(125 88 122 / 6%), transparent 30rem), #fff;
+}
+.nx-site-header {
+  border-color: rgb(125 88 122 / 12%);
+  background: linear-gradient(100deg, rgb(255 255 255 / 96%), rgb(245 239 245 / 93%));
+  box-shadow: 0 12px 38px -32px rgb(53 36 54 / 50%);
+}
+.nx-landing #beranda {
+  background: linear-gradient(120deg, #f6f0f6 0%, #fff 46%, #f8f5f8 100%);
+}
+.nx-landing #statistik {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(105deg, #7d587a, #986b95 52%, #7d587a);
+}
+.nx-landing #statistik::before {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgb(255 255 255 / 26%) 1px, transparent 1px);
+  background-size: 20px 20px;
+  content: "";
+  opacity: .18;
+  pointer-events: none;
+}
+.nx-landing #statistik > div { position: relative; }
+.nx-landing #fitur,
+.nx-landing #tentang { background: linear-gradient(180deg, #faf8fb, #fff 72%); }
+.nx-landing article { border-radius: var(--nx-radius-card); }
+.nx-landing article:hover { transform: translateY(-5px) rotate(-.15deg); }
+.nx-landing a:focus-visible,
+.nx-landing button:focus-visible { outline: 3px solid rgb(152 107 149 / 50%); outline-offset: 3px; }
+
+.workspace-shell { min-height: 100vh; background: #f7f5f8; }
+.workspace-shell aside[id$="-sidebar"] {
+  border-right: 1px solid rgb(125 88 122 / 12%);
+  background: linear-gradient(180deg, #fff 0%, #fbf9fc 68%, #f5f0f6 100%);
+  color: #111;
+  box-shadow: 14px 0 45px -42px rgb(45 30 47 / 45%);
+}
+.workspace-shell aside[id$="-sidebar"] > a:first-child {
+  margin: 0 0 1.7rem;
+  border: 1px solid rgb(125 88 122 / 12%);
+  background: linear-gradient(115deg, #fff, #f7f1f7);
+  box-shadow: 0 12px 26px -24px rgb(125 88 122 / 65%);
+}
+.workspace-shell aside[id$="-sidebar"] > a:first-child > span:first-child {
+  border: 0;
+  background: linear-gradient(140deg, #986b95, #7d587a);
+  box-shadow: 0 8px 18px -10px rgb(125 88 122 / 80%);
+}
+.workspace-shell aside[id$="-sidebar"] > a:first-child > span:last-child { color: #111; }
+.workspace-shell aside[id$="-sidebar"] > a:first-child > span:last-child span:last-child { color: #6b6670; }
+.workspace-shell aside[id$="-sidebar"] > p { color: #7d587a; letter-spacing: .17em; }
+.workspace-shell aside[id$="-sidebar"] nav { display: grid; gap: .35rem; }
+.workspace-shell aside[id$="-sidebar"] nav a,
+.workspace-shell aside[id$="-sidebar"] nav button {
+  min-height: 2.8rem;
+  border: 1px solid transparent;
+  border-radius: .95rem;
+  color: #5e5661;
+  transition: color 160ms ease, background-color 160ms ease, transform 160ms ease, border-color 160ms ease;
+}
+.workspace-shell aside[id$="-sidebar"] nav a:hover,
+.workspace-shell aside[id$="-sidebar"] nav button:hover {
+  transform: translateX(3px);
+  border-color: rgb(152 107 149 / 16%);
+  background: rgb(152 107 149 / 7%);
+  color: #7d587a;
+}
+.workspace-shell aside[id$="-sidebar"] nav a[aria-current="page"] {
+  border-color: rgb(152 107 149 / 15%);
+  background: linear-gradient(100deg, rgb(152 107 149 / 15%), rgb(152 107 149 / 7%));
+  color: #7d587a;
+  box-shadow: inset 3px 0 #986b95, 0 8px 20px -18px rgb(125 88 122 / 70%);
+}
+.workspace-shell aside[id$="-sidebar"] > div:last-child {
+  border-color: rgb(125 88 122 / 15%);
+  color: #302831;
+}
+.workspace-shell aside[id$="-sidebar"] > div:last-child > p:nth-child(2) { color: #7d587a; }
+.workspace-shell aside[id$="-sidebar"] > div:last-child button {
+  border: 1px solid rgb(125 88 122 / 15%);
+  background: #fff;
+  color: #5a4859;
+}
+.workspace-shell aside[id$="-sidebar"] > div:last-child button:hover { background: #f3edf4; color: #7d587a; }
+.workspace-shell header {
+  border-color: rgb(125 88 122 / 10%);
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 12px 32px -30px rgb(35 24 36 / 40%);
+}
+.workspace-main {
+  position: relative;
+  isolation: isolate;
+  background-color: #f7f5f8;
+  background-image: radial-gradient(rgb(125 88 122 / 8%) .7px, transparent .7px);
+  background-size: 18px 18px;
+}
+.workspace-main > * { position: relative; }
+.workspace-main > div:first-child { animation: nx-enter 360ms ease-out both; }
+.workspace-main > div:first-child > section:first-of-type { border-radius: var(--nx-radius-card); }
+.nx-page-header {
+  position: relative;
+  margin-bottom: 1.7rem;
+  padding: 1.3rem 1.5rem 1.4rem;
+  overflow: hidden;
+  border: 1px solid rgb(125 88 122 / 12%);
+  border-radius: 1.4rem;
+  background: linear-gradient(105deg, #fff 5%, #fbf8fc 62%, #f2eaf3);
+  box-shadow: var(--nx-shadow-card);
+}
+.nx-page-header::after {
+  position: absolute;
+  right: -2rem;
+  top: -5rem;
+  width: 11rem;
+  height: 11rem;
+  border: 1px solid rgb(152 107 149 / 16%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.2rem rgb(152 107 149 / 4%), 0 0 0 2.4rem rgb(152 107 149 / 3%);
+  content: "";
+  pointer-events: none;
+}
+.nx-page-header > * { position: relative; z-index: 1; }
+.nx-page-header h1 { letter-spacing: -.035em; }
+.nx-page-header [class*="uppercase"] { display: inline-flex; align-items: center; padding: .4rem .7rem; border-radius: 999px; background: rgb(152 107 149 / 9%); }
+.nx-page-header p:last-child { max-width: 58rem; }
+
+.workspace-main section.rounded-2xl,
+.workspace-main section.rounded-xl,
+.workspace-main article.rounded-2xl,
+.workspace-main article.rounded-xl {
+  border-color: rgb(125 88 122 / 13%);
+  border-radius: var(--nx-radius-card);
+  box-shadow: var(--nx-shadow-card);
+}
+.workspace-main table { border-collapse: separate; border-spacing: 0 .5rem; }
+.workspace-main thead th {
+  padding-top: .85rem;
+  padding-bottom: .85rem;
+  background: transparent;
+  color: #76677a;
+  font-size: .68rem;
+  letter-spacing: .1em;
+}
+.workspace-main tbody tr { background: #fff; filter: drop-shadow(0 5px 8px rgb(45 30 47 / 4%)); }
+.workspace-main tbody td { border-top: 1px solid rgb(125 88 122 / 8%); border-bottom: 1px solid rgb(125 88 122 / 8%); }
+.workspace-main tbody td:first-child { border-left: 1px solid rgb(125 88 122 / 8%); border-radius: .9rem 0 0 .9rem; }
+.workspace-main tbody td:last-child { border-right: 1px solid rgb(125 88 122 / 8%); border-radius: 0 .9rem .9rem 0; }
+.workspace-main tbody tr:hover { background-color: #fbf7fc; }
+.workspace-main label > input:not([type="checkbox"]):not([type="radio"]):not(.workspace-main form input),
+.workspace-main label > select:not(.workspace-main form select),
+.workspace-main label > textarea:not(.workspace-main form textarea),
+.workspace-main input[type="search"]:not(.workspace-main form input),
+.workspace-main input[type="text"]:not(.workspace-main form input),
+.workspace-main input[type="email"]:not(.workspace-main form input),
+.workspace-main input[type="password"]:not(.workspace-main form input),
+.workspace-main input[type="number"]:not(.workspace-main form input),
+.workspace-main input[type="date"]:not(.workspace-main form input),
+.workspace-main select:not(.workspace-main form select),
+.workspace-main textarea:not(.workspace-main form textarea) {
+  border-color: rgb(125 88 122 / 20%);
+  border-radius: .9rem;
+  background-color: #fff;
+  box-shadow: 0 5px 16px -14px rgb(45 30 47 / 55%);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.workspace-main input:not(.workspace-main form input):focus-visible,
+.workspace-main select:not(.workspace-main form select):focus-visible,
+.workspace-main textarea:not(.workspace-main form textarea):focus-visible {
+  outline: 3px solid rgb(152 107 149 / 22%);
+  outline-offset: 1px;
+  border-color: #986b95;
+  box-shadow: 0 0 0 4px rgb(152 107 149 / 10%);
+}
+.workspace-main button.bg-brand,
+.workspace-main a.bg-brand {
+  border-radius: .9rem;
+  box-shadow: 0 10px 22px -14px rgb(125 88 122 / 75%);
+  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+.workspace-main button.bg-brand:hover,
+.workspace-main a.bg-brand:hover { transform: translateY(-1px); box-shadow: 0 14px 26px -15px rgb(125 88 122 / 75%); }
+.workspace-main [role="tablist"] { padding: .3rem; border-radius: 1rem; background: #f0eaf1; }
+.workspace-main [role="tab"] { border-radius: .8rem; transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease; }
+.workspace-main [role="tab"][aria-selected="true"] { background: #fff; color: #7d587a; box-shadow: 0 4px 14px -10px rgb(45 30 47 / 45%); }
+.workspace-main [role="status"],
+.workspace-main [role="alert"]:not(.workspace-main form [role="alert"]) { border-radius: 1rem; }
+
+.nx-auth-overlay { background: rgb(29 20 31 / 72%); backdrop-filter: blur(12px); }
+.nx-auth-card { border-radius: 1.7rem; box-shadow: 0 40px 120px -36px rgb(14 8 16 / 72%); }
+
+@media (max-width: 640px) {
+  .nx-page-header { padding: 1.05rem 1rem; border-radius: 1.1rem; }
+  .workspace-main table { border-spacing: 0 .35rem; }
+  .workspace-main tbody td { padding-left: .75rem; padding-right: .75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-landing article:hover, .workspace-shell aside nav a:hover, .workspace-main button.bg-brand:hover { transform: none; }
+}
+
+/* Final refinement: stronger lavender presence and a predictable form rhythm. */
+.workspace-shell aside[id$="-sidebar"] {
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(152 107 149 / 18%), transparent 17rem),
+    linear-gradient(180deg, #f5eff5 0%, #e9dce8 48%, #f5eff5 100%);
+  border-right-color: rgb(125 88 122 / 24%);
+}
+.workspace-shell aside[id$="-sidebar"] > a:first-child {
+  border-color: rgb(125 88 122 / 20%);
+  background: linear-gradient(120deg, rgb(255 255 255 / 94%), rgb(233 220 232 / 78%));
+}
+.workspace-shell aside[id$="-sidebar"] nav a[aria-current="page"] {
+  background: linear-gradient(100deg, rgb(152 107 149 / 23%), rgb(152 107 149 / 12%));
+  border-color: rgb(125 88 122 / 22%);
+}
+.workspace-shell header {
+  background: linear-gradient(100deg, rgb(255 255 255 / 94%), rgb(245 239 245 / 90%));
+  border-bottom-color: rgb(125 88 122 / 16%);
+}
+.workspace-main {
+  background-color: #f5eff5;
+  background-image:
+    radial-gradient(ellipse at 12% 0%, rgb(152 107 149 / 12%), transparent 28rem),
+    radial-gradient(ellipse at 92% 28%, rgb(233 220 232 / 65%), transparent 30rem),
+    radial-gradient(rgb(125 88 122 / 7%) .7px, transparent .7px);
+  background-size: auto, auto, 18px 18px;
+}
+.workspace-main section.rounded-2xl,
+.workspace-main section.rounded-xl,
+.workspace-main article.rounded-2xl,
+.workspace-main article.rounded-xl {
+  background-image: linear-gradient(145deg, #fff 0%, #fff 65%, #fbf7fb 100%);
+}
+.workspace-main section[aria-label="Ringkasan dan distribusi kelas"] > div:first-child > article {
+  background-image: none;
+}
+.workspace-main section.nx-welcome,
+.workspace-main .nx-welcome { background-image: linear-gradient(125deg, #7d587a, #986b95 58%, #855f82); }
+
+.nx-admin-modal-overlay {
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.nx-admin-modal-dialog {
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.nx-admin-modal-dialog form {
+  max-height: none;
+  overflow: visible;
+}
+body:has([role="dialog"][aria-modal="true"]) { overflow: hidden; }
+
+/* Keep the shared modal dialog as the single scroll container. */
+.nx-admin-modal-dialog {
+  scrollbar-color: rgb(125 88 122 / 48%) transparent;
+  scrollbar-width: thin;
+}
+.nx-admin-modal-dialog::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.nx-admin-modal-dialog::-webkit-scrollbar-track { background: transparent; }
+.nx-admin-modal-dialog::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: rgb(125 88 122 / 48%);
+  background-clip: padding-box;
+}
+.nx-admin-modal-dialog::-webkit-scrollbar-thumb:hover { background-color: #986b95; }
+
+.workspace-shell aside[id$="-sidebar"] > div:last-child button > svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: currentColor;
+}
+
+.nx-site-header {
+  border-color: rgb(125 88 122 / 14%);
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 12px 36px -30px rgb(65 42 67 / 42%);
+}
+.nx-site-header > div > a:first-child > span:first-child {
+  background: linear-gradient(145deg, #986b95, #7d587a);
+  box-shadow: 0 8px 18px -10px rgb(125 88 122 / 70%);
+}
+.nx-site-header nav a {
+  border-radius: 999px;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.nx-site-header nav a:hover { background: rgb(152 107 149 / 7%); }
+.nx-site-header > div > div > button:first-child {
+  border-radius: 999px;
+  background: linear-gradient(120deg, #986b95, #7d587a);
+  box-shadow: 0 10px 24px -16px rgb(125 88 122 / 75%);
+}
+.nx-site-header > div > div > button:first-child:hover {
+  box-shadow: 0 14px 28px -16px rgb(125 88 122 / 78%);
+}
+
+.nx-landing {
+  background:
+    radial-gradient(ellipse at 12% 4%, rgb(152 107 149 / 9%), transparent 34rem),
+    radial-gradient(ellipse at 94% 24%, rgb(125 88 122 / 6%), transparent 32rem),
+    #fff;
+}
+.nx-landing #beranda {
+  background:
+    radial-gradient(ellipse at 88% 40%, rgb(152 107 149 / 10%), transparent 32rem),
+    linear-gradient(125deg, #f7f1f7 0%, #fff 54%, #f9f6fa 100%);
+}
+.nx-landing #beranda > div:last-child {
+  gap: clamp(2.5rem, 5vw, 5rem);
+  padding-top: clamp(4rem, 8vw, 7rem);
+  padding-bottom: clamp(4rem, 8vw, 7rem);
+}
+.nx-landing #beranda h1 { letter-spacing: -.045em; }
+.nx-landing #beranda h1 span { color: #7d587a; }
+.nx-landing #beranda [role="img"] {
+  filter: drop-shadow(0 28px 42px rgb(74 48 76 / 12%));
+}
+.nx-landing #beranda [role="img"] > div:first-child {
+  border-color: rgb(125 88 122 / 18%);
+  box-shadow: 0 34px 80px -38px rgb(53 36 54 / 38%);
+}
+.nx-landing #statistik {
+  background: linear-gradient(110deg, #765174, #986b95 52%, #7d587a);
+}
+.nx-landing #statistik > div > div {
+  position: relative;
+  padding-inline: 1rem;
+}
+.nx-landing #statistik > div > div + div::before {
+  position: absolute;
+  top: 12%;
+  bottom: 12%;
+  left: 0;
+  width: 1px;
+  background: rgb(255 255 255 / 20%);
+  content: "";
+}
+.nx-landing #fitur { background: linear-gradient(180deg, #f7f4f8, #fff 80%); }
+.nx-landing #jurusan { background: #fff; }
+.nx-landing #peran { background: linear-gradient(180deg, #fff, #f8f5f9); }
+.nx-landing #tentang {
+  border-color: rgb(125 88 122 / 10%);
+  background:
+    radial-gradient(ellipse at 6% 50%, rgb(152 107 149 / 7%), transparent 28rem),
+    #f7f4f8;
+}
+.nx-landing #faq { background: #fff; }
+.nx-landing #fitur article,
+.nx-landing #jurusan article,
+.nx-landing #peran article {
+  border-color: rgb(125 88 122 / 13%);
+  background: linear-gradient(145deg, #fff, #fff 72%, #fbf8fc);
+  box-shadow: 0 18px 44px -38px rgb(53 36 54 / 40%);
+}
+.nx-landing #fitur article:hover,
+.nx-landing #jurusan article:hover,
+.nx-landing #peran article:hover {
+  border-color: rgb(152 107 149 / 34%);
+  box-shadow: 0 24px 48px -34px rgb(125 88 122 / 36%);
+}
+.nx-landing #fitur article > span:first-child,
+.nx-landing #peran article > span:first-child {
+  border-radius: 1rem;
+  background: linear-gradient(145deg, rgb(152 107 149 / 16%), rgb(152 107 149 / 7%));
+}
+.nx-landing #jurusan article > span:first-child {
+  border-radius: 999px;
+  background: linear-gradient(120deg, #986b95, #7d587a);
+}
+.nx-landing #peran article { min-height: 270px; }
+.nx-landing #tentang dl { box-shadow: 0 20px 46px -38px rgb(53 36 54 / 36%); }
+.nx-landing #faq > div > div:last-child {
+  border-color: rgb(125 88 122 / 14%);
+  box-shadow: 0 22px 50px -42px rgb(53 36 54 / 40%);
+}
+.nx-site-footer { background: linear-gradient(135deg, #211b24, #302433); }
+
+.nx-auth-card:has(.nx-role-selection) {
+  border-color: rgb(255 255 255 / 80%);
+  background:
+    radial-gradient(ellipse at 100% 0%, rgb(152 107 149 / 12%), transparent 22rem),
+    linear-gradient(145deg, #fff, #fcf9fd);
+}
+.nx-role-selection > span:first-child {
+  padding: .5rem .75rem;
+  border: 1px solid rgb(152 107 149 / 16%);
+  border-radius: 999px;
+  background: rgb(152 107 149 / 6%);
+}
+.nx-role-selection h2 { letter-spacing: -.035em; }
+.nx-role-grid { gap: .75rem; }
+.nx-role-option {
+  min-height: 104px;
+  border-color: rgb(125 88 122 / 14%);
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 12px 28px -26px rgb(53 36 54 / 48%);
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+.nx-role-option:hover {
+  transform: translateY(-2px);
+  border-color: rgb(152 107 149 / 42%);
+  background: #fff;
+  box-shadow: 0 18px 32px -25px rgb(125 88 122 / 38%);
+}
+.nx-role-icon {
+  box-shadow: inset 0 0 0 1px rgb(152 107 149 / 12%);
+}
+.nx-role-icon > svg { width: 22px; height: 22px; flex: none; }
+.nx-role-option > span:nth-child(2) > span:first-child { font-size: .95rem; }
+.nx-role-selection > div:last-child {
+  border-color: rgb(125 88 122 / 12%);
+  color: #635969;
+}
+.nx-role-selection > div:last-child > span:first-child {
+  border: 1px solid rgb(152 107 149 / 12%);
+  background: rgb(152 107 149 / 8%);
+}
+
+@media (max-width: 640px) {
+  .nx-landing #beranda > div:last-child { padding-top: 3.25rem; padding-bottom: 3.5rem; }
+  .nx-landing #statistik > div > div { padding-inline: .5rem; }
+  .nx-landing #peran article { min-height: 0; }
+  .nx-role-grid { grid-template-columns: minmax(0, 1fr); }
+  .nx-role-option { min-height: 88px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-role-option:hover { transform: none; }
+}

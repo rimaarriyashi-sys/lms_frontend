@@ -27,6 +27,7 @@ interface DashboardData {
   assignments: AssignmentItem[];
   quizzes: QuizItem[];
   reviewItems: ReviewItem[];
+  reviewLoading: boolean;
   errors: string[];
   reviewHasError: boolean;
   teachingLoadFailed: boolean;
@@ -40,6 +41,7 @@ const emptyData: DashboardData = {
   assignments: [],
   quizzes: [],
   reviewItems: [],
+  reviewLoading: false,
   errors: [],
   reviewHasError: false,
   teachingLoadFailed: false,
@@ -63,7 +65,7 @@ function newestFirst<T extends { ID: number; CreatedAt?: string }>(items: T[]): 
 
 function DashboardLoading() {
   return (
-    <div aria-label="Memuat dashboard guru" aria-busy="true" className="mx-auto max-w-[1440px]">
+    <div aria-label="Memuat dashboard guru" aria-busy="true" className="relative mx-auto max-w-[1440px]">
       <div className="mb-8 space-y-3">
         <div className="motion-safe:animate-pulse h-3 w-36 rounded bg-brand/10" />
         <div className="motion-safe:animate-pulse h-9 w-72 max-w-full rounded bg-brand/10" />
@@ -149,13 +151,13 @@ function DashboardContent({ data }: { data: DashboardData }) {
   const latestTeaching = data.teaching.slice(0, 8);
 
   return (
-    <div className="mx-auto max-w-[1440px]">
-      <div className="mb-8">
-        <p className="text-sm font-semibold uppercase tracking-[0.12em] text-brand">Dashboard Guru</p>
+    <div className="nx-dashboard relative mx-auto max-w-[1440px]">
+      <div className="nx-welcome relative mb-8 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-brand-dark via-brand to-[#805d7e] p-6 text-white shadow-[0_24px_60px_-32px_rgba(125,88,122,0.5)] sm:p-8">
+        <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white/75">Dashboard Guru</p>
         <h1 className="mt-2 text-3xl font-semibold font-[family-name:var(--font-fraunces)] sm:text-4xl">
           Selamat datang, {data.userName}
         </h1>
-        <p className="mt-2 text-sm text-muted">Ringkasan kegiatan belajar dan mengajar Anda.</p>
+        <p className="mt-2 text-sm text-white/80">Ringkasan kegiatan belajar dan mengajar Anda.</p>
       </div>
 
       {data.errors.length > 0 && (
@@ -166,7 +168,7 @@ function DashboardContent({ data }: { data: DashboardData }) {
 
       <section aria-label="Statistik guru" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {stats.map((stat) => (
-          <article key={stat.label} className="rounded-xl border border-line bg-white p-5 shadow-sm">
+          <article key={stat.label} className="nx-stat rounded-2xl border border-line/80 bg-white p-6 shadow-sm shadow-brand/5 transition-shadow hover:shadow-md motion-reduce:transition-none">
             <span className="grid size-10 place-items-center rounded-lg bg-brand/10 text-brand">
               <span className="size-5"><StatIcon type={stat.icon} /></span>
             </span>
@@ -183,14 +185,16 @@ function DashboardContent({ data }: { data: DashboardData }) {
       )}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <section className="rounded-xl border border-line bg-white p-5 shadow-sm sm:p-6">
+        <section className="nx-panel rounded-2xl border border-line/80 bg-white p-6 shadow-sm shadow-brand/5">
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-semibold font-[family-name:var(--font-fraunces)]">Perlu Dinilai</h2>
               <p className="mt-1 text-sm text-muted">Tugas dan kuis yang membutuhkan tindak lanjut.</p>
             </div>
           </div>
-          {data.reviewItems.length === 0 && data.reviewHasError ? (
+          {data.reviewLoading ? (
+            <p className="rounded-lg bg-surface px-4 py-5 text-center text-sm text-muted" role="status">Memuat data penilaian...</p>
+          ) : data.reviewItems.length === 0 && data.reviewHasError ? (
             <p className="rounded-lg bg-surface px-4 py-5 text-center text-sm text-muted">Data penilaian belum dapat dimuat.</p>
           ) : data.reviewItems.length === 0 ? (
             <p className="rounded-lg bg-surface px-4 py-5 text-center text-sm text-muted">Tidak ada yang perlu dinilai</p>
@@ -211,7 +215,7 @@ function DashboardContent({ data }: { data: DashboardData }) {
           )}
         </section>
 
-        <section className="rounded-xl border border-line bg-white p-5 shadow-sm sm:p-6">
+        <section className="nx-panel rounded-2xl border border-line/80 bg-white p-6 shadow-sm shadow-brand/5">
           <div className="mb-5 flex items-center justify-between gap-3">
             <h2 className="text-xl font-semibold font-[family-name:var(--font-fraunces)]">Kelas yang Saya Ampu</h2>
             <Link href="/guru/teaching" className="shrink-0 rounded-lg px-3 py-2 text-sm font-semibold text-brand-dark transition-colors hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none">
@@ -234,18 +238,18 @@ function DashboardContent({ data }: { data: DashboardData }) {
           )}
         </section>
 
-        <section className="rounded-xl border border-line bg-white p-5 shadow-sm sm:p-6 xl:col-span-2">
+        <section className="nx-panel rounded-2xl border border-line/80 bg-white p-6 shadow-sm shadow-brand/5 xl:col-span-2">
           <h2 className="text-xl font-semibold font-[family-name:var(--font-fraunces)]">Aksi Cepat</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <Link href="/guru/assignments" className="flex min-h-16 items-center gap-3 rounded-lg border border-line px-4 py-3 text-sm font-semibold transition-colors hover:border-brand/40 hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none">
+            <Link href="/guru/assignments" className="flex min-h-16 items-center gap-3 rounded-xl border border-line/80 bg-white px-4 py-3 text-sm font-semibold shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand/40 hover:bg-brand/[0.04] hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none">
               <span className="size-5 text-brand"><QuickActionIcon type="assignment" /></span>
               Buat Tugas
             </Link>
-            <Link href="/guru/quizzes" className="flex min-h-16 items-center gap-3 rounded-lg border border-line px-4 py-3 text-sm font-semibold transition-colors hover:border-brand/40 hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none">
+            <Link href="/guru/quizzes" className="flex min-h-16 items-center gap-3 rounded-xl border border-line/80 bg-white px-4 py-3 text-sm font-semibold shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand/40 hover:bg-brand/[0.04] hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none">
               <span className="size-5 text-brand"><QuickActionIcon type="quiz" /></span>
               Buat Kuis
             </Link>
-            <Link href="/guru/materials" className="flex min-h-16 items-center gap-3 rounded-lg border border-line px-4 py-3 text-sm font-semibold transition-colors hover:border-brand/40 hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none">
+            <Link href="/guru/materials" className="flex min-h-16 items-center gap-3 rounded-xl border border-line/80 bg-white px-4 py-3 text-sm font-semibold shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand/40 hover:bg-brand/[0.04] hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transform-none motion-reduce:transition-none">
               <span className="size-5 text-brand"><QuickActionIcon type="material" /></span>
               Unggah Materi
             </Link>
@@ -291,6 +295,26 @@ export default function GuruDashboardContent() {
 
       const recentAssignments = newestFirst(assignments).slice(0, 8);
       const recentQuizzes = newestFirst(quizzes).slice(0, 8);
+      const reviewLoading =
+        assignmentsResult.status === "fulfilled" || quizzesResult.status === "fulfilled";
+
+      if (isMounted) {
+        setData({
+          userName,
+          teaching,
+          students,
+          assignments,
+          quizzes,
+          reviewItems: [],
+          reviewLoading,
+          errors,
+          reviewHasError,
+          teachingLoadFailed: teachingResult.status === "rejected",
+          loadedAt: Date.now(),
+        });
+        setIsLoading(false);
+      }
+
       const [assignmentReviewResults, quizReviewResults] = await Promise.all([
         Promise.allSettled(recentAssignments.map((assignment) =>
           apiFetch<SubmissionListResponse>(`/api/guru/assignments/${assignment.ID}/submissions`),
@@ -301,10 +325,11 @@ export default function GuruDashboardContent() {
       ]);
 
       const reviewItems: ReviewItem[] = [];
+      const reviewErrors: string[] = [];
       assignmentReviewResults.forEach((result, index) => {
         if (result.status === "rejected") {
           reviewHasError = true;
-          errors.push(errorMessage(result.reason, `Pengumpulan tugas "${recentAssignments[index].Title}" gagal dimuat.`));
+          reviewErrors.push(errorMessage(result.reason, `Pengumpulan tugas "${recentAssignments[index].Title}" gagal dimuat.`));
           return;
         }
         const pending = Math.max(0, result.value.summary.submitted - result.value.summary.graded);
@@ -322,7 +347,7 @@ export default function GuruDashboardContent() {
       quizReviewResults.forEach((result, index) => {
         if (result.status === "rejected") {
           reviewHasError = true;
-          errors.push(errorMessage(result.reason, `Pengerjaan kuis "${recentQuizzes[index].Title}" gagal dimuat.`));
+          reviewErrors.push(errorMessage(result.reason, `Pengerjaan kuis "${recentQuizzes[index].Title}" gagal dimuat.`));
           return;
         }
         const pending = result.value.filter((attempt) => attempt.Status === "selesai").length;
@@ -338,19 +363,13 @@ export default function GuruDashboardContent() {
       });
 
       if (isMounted) {
-        setData({
-          userName,
-          teaching,
-          students,
-          assignments,
-          quizzes,
+        setData((currentData) => ({
+          ...currentData,
           reviewItems,
-          errors,
+          reviewLoading: false,
+          errors: [...currentData.errors, ...reviewErrors],
           reviewHasError,
-          teachingLoadFailed: teachingResult.status === "rejected",
-          loadedAt: Date.now(),
-        });
-        setIsLoading(false);
+        }));
       }
     }
 

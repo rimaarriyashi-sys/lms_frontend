@@ -14,7 +14,7 @@ export default function StatsBand() {
       className="bg-brand-dark text-white"
       id="statistik"
     >
-      <Reveal className="mx-auto grid max-w-7xl grid-cols-2 gap-y-8 px-5 py-10 sm:px-8 sm:py-12 lg:grid-cols-4 lg:gap-4 lg:py-14">
+      <Reveal className="mx-auto grid max-w-7xl grid-cols-2 gap-y-8 px-5 py-10 sm:px-8 sm:py-12 lg:grid-cols-4 lg:gap-0 lg:py-14">
         {statistics.map((statistic) => (
           <div className="text-center" key={statistic.label}>
             <p className="font-[family-name:var(--font-fraunces)] text-4xl font-semibold sm:text-5xl">

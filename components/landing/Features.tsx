@@ -63,13 +63,13 @@ export default function Features() {
           </p>
         </div>
 
-        <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:mt-12 lg:grid-cols-3 lg:gap-4">
+        <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:mt-12 lg:grid-cols-3 lg:gap-5">
           {features.map((feature) => (
             <article
-              className="rounded-2xl border border-line bg-white p-5 transition duration-200 hover:-translate-y-1 hover:border-brand/40 motion-reduce:transform-none motion-reduce:transition-none sm:p-6"
+              className="rounded-2xl border border-line bg-white p-5 shadow-[0_14px_40px_-32px_rgba(17,17,17,0.32)] transition duration-200 hover:-translate-y-1 hover:border-brand/35 hover:shadow-[0_18px_44px_-30px_rgba(152,107,149,0.38)] motion-reduce:transform-none motion-reduce:transition-none sm:p-6"
               key={feature.title}
             >
-              <span className="grid size-11 place-items-center rounded-xl bg-brand/10 text-brand">
+              <span className="grid size-12 place-items-center rounded-xl bg-brand/10 ring-1 ring-brand/10 text-brand">
                 <LandingIcon name={feature.icon} />
               </span>
               <h3 className="mt-4 text-base font-semibold text-ink sm:text-lg">

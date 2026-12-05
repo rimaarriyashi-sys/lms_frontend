@@ -74,7 +74,7 @@ export default function GuruTeachingPage() {
   );
 
   return (
-    <div className="mx-auto max-w-[1440px]">
+    <div className="relative mx-auto max-w-[1440px]">
       <PageHeader
         description="Lihat kelas dan mata pelajaran yang ditugaskan kepada Anda."
         eyebrow="Area guru"
@@ -87,7 +87,7 @@ export default function GuruTeachingPage() {
         </p>
       )}
 
-      <section className="mb-5 rounded-lg border border-line bg-white p-4">
+      <section className="mb-5 rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-brand/5 sm:p-6">
         <SearchInput
           label="Cari nama kelas atau mata pelajaran"
           onChange={setSearchTerm}
@@ -98,11 +98,11 @@ export default function GuruTeachingPage() {
 
       <section aria-label="Kelas dan mata pelajaran yang diampu">
         {isLoading ? (
-          <div className="rounded-lg border border-line bg-white p-5">
+          <div className="rounded-2xl border border-line/80 bg-white p-5 shadow-sm shadow-brand/5 sm:p-6">
             <TableSkeleton columns={3} rows={6} />
           </div>
         ) : classes.length === 0 ? (
-          <div className="rounded-lg border border-line bg-white">
+          <div className="rounded-2xl border border-line/80 bg-white shadow-sm shadow-brand/5">
             <EmptyState
               description="Anda belum ditugaskan mengampu kelas. Hubungi admin."
               icon={<ClassIcon />}
@@ -110,7 +110,7 @@ export default function GuruTeachingPage() {
             />
           </div>
         ) : filteredClasses.length === 0 ? (
-          <div className="rounded-lg border border-line bg-white">
+          <div className="rounded-2xl border border-line/80 bg-white shadow-sm shadow-brand/5">
             <EmptyState
               description="Ubah kata pencarian untuk melihat kelas atau mata pelajaran lainnya."
               icon={<ClassIcon />}
@@ -120,7 +120,7 @@ export default function GuruTeachingPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {filteredClasses.map((schoolClass) => (
-              <article key={schoolClass.classId} className="flex flex-col rounded-xl border border-line bg-white p-5 shadow-sm">
+              <article key={schoolClass.classId} className="flex flex-col rounded-2xl border border-line/80 bg-white p-6 shadow-sm shadow-brand/5 transition-shadow hover:shadow-md motion-reduce:transition-none">
                 <div className="flex items-start gap-3">
                   <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand">
                     <ClassIcon />
@@ -136,12 +136,34 @@ export default function GuruTeachingPage() {
                 </div>
                 <div className="mt-5 flex flex-wrap gap-2">
                   {[...schoolClass.subjects.entries()].map(([subjectId, subjectName]) => (
-                    <span
+                    <div
+                      className="max-w-full rounded-xl border border-brand/20 bg-brand/10 p-2.5"
                       key={subjectId}
-                      className="inline-flex max-w-full items-center rounded-full bg-brand/10 px-3 py-1.5 text-xs font-medium text-brand-dark"
                     >
-                      {subjectName}
-                    </span>
+                      <span className="block truncate px-1 text-xs font-semibold text-brand-dark">{subjectName}</span>
+                      <nav aria-label={`Pintasan ${subjectName} untuk ${schoolClass.className}`} className="mt-2 flex flex-wrap gap-1">
+                        {[
+                          { label: "Materi", path: "/guru/materials" },
+                          { label: "Tugas", path: "/guru/assignments" },
+                          { label: "Kuis & Ujian", path: "/guru/quizzes" },
+                          { label: "Nilai", path: "/guru/grades" },
+                        ].map((shortcut) => {
+                          const query = new URLSearchParams({
+                            class_id: String(schoolClass.classId),
+                            subject_id: String(subjectId),
+                          });
+                          return (
+                            <Link
+                              className="inline-flex min-h-8 items-center rounded-md bg-white px-2 text-[11px] font-medium text-ink transition-colors hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none"
+                              href={`${shortcut.path}?${query.toString()}`}
+                              key={shortcut.path}
+                            >
+                              {shortcut.label}
+                            </Link>
+                          );
+                        })}
+                      </nav>
+                    </div>
                   ))}
                 </div>
                 <Link

@@ -8,8 +8,8 @@ const facts = [
 
 export default function About() {
   return (
-    <section className="scroll-mt-24 border-y border-line bg-surface/70" id="tentang">
-      <Reveal className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 sm:py-20 md:grid-cols-[0.9fr_1.1fr] md:gap-14 lg:py-24">
+    <section className="scroll-mt-24 border-y border-line bg-surface/85" id="tentang">
+      <Reveal className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 sm:py-20 md:grid-cols-[0.85fr_1.15fr] md:gap-16 lg:py-24">
         <div>
           <span className="text-xs font-bold uppercase tracking-[0.16em] text-brand">
             Tentang NexaEdu
@@ -33,9 +33,9 @@ export default function About() {
             </p>
           </div>
 
-          <dl className="mt-7 grid grid-cols-3 divide-x divide-line border-y border-line py-5">
+          <dl className="mt-7 grid grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-white px-2 py-5 shadow-[0_14px_40px_-32px_rgba(17,17,17,0.28)]">
             {facts.map((fact) => (
-              <div className="px-2 first:pl-0 sm:px-4" key={fact.label}>
+              <div className="px-3 text-center first:pl-3 sm:px-4" key={fact.label}>
                 <dt className="font-[family-name:var(--font-fraunces)] text-2xl font-semibold text-brand sm:text-3xl">
                   {fact.value}
                 </dt>
