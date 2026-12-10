@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import EmptyState from "@/components/admin/EmptyState";
@@ -144,6 +144,13 @@ function AdminClassesContent() {
   const [studentMajorFilter, setStudentMajorFilter] = useState("");
   const [studentClassFilter, setStudentClassFilter] = useState("");
   const [studentPage, setStudentPage] = useState(1);
+  const [selectedStudentIds, setSelectedStudentIds] = useState<Set<string>>(() => new Set());
+  const [isBulkMoveModalOpen, setIsBulkMoveModalOpen] = useState(false);
+  const [bulkMoveClassId, setBulkMoveClassId] = useState("");
+  const [bulkMoveError, setBulkMoveError] = useState("");
+  const [bulkMoveSuccess, setBulkMoveSuccess] = useState("");
+  const [isBulkMoving, setIsBulkMoving] = useState(false);
+  const selectCurrentPageRef = useRef<HTMLInputElement>(null);
   const [isExportingStudents, setIsExportingStudents] = useState(false);
   const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<ManagedStudent | null>(null);
@@ -232,6 +239,10 @@ function AdminClassesContent() {
   const studentPageCount = Math.max(1, Math.ceil(filteredStudentRows.length / studentPageSize));
   const safeStudentPage = Math.min(studentPage, studentPageCount);
   const visibleStudentRows = filteredStudentRows.slice((safeStudentPage - 1) * studentPageSize, safeStudentPage * studentPageSize);
+  const selectedVisibleStudentCount = visibleStudentRows.filter(({ student }) => selectedStudentIds.has(student.ID)).length;
+  const isCurrentPageSelected = visibleStudentRows.length > 0 &&
+    selectedVisibleStudentCount === visibleStudentRows.length;
+  const isCurrentPagePartiallySelected = selectedVisibleStudentCount > 0 && !isCurrentPageSelected;
   const filteredStudentClassCount = new Set(
     filteredStudentRows.flatMap(({ student }) => student.ClassID == null ? [] : [student.ClassID]),
   ).size;
@@ -246,6 +257,12 @@ function AdminClassesContent() {
         .sort((left, right) => left.ClassName.localeCompare(right.ClassName, "id")),
     }))
     .filter((group) => group.classes.length > 0);
+
+  useEffect(() => {
+    if (selectCurrentPageRef.current) {
+      selectCurrentPageRef.current.indeterminate = isCurrentPagePartiallySelected;
+    }
+  }, [isCurrentPagePartiallySelected]);
   const selectedClassStudents = selectedClass
     ? students.filter((student) => student.ClassID === selectedClass.ID)
     : [];
@@ -452,6 +469,71 @@ function AdminClassesContent() {
     }
   }
 
+  function toggleCurrentPageSelection() {
+    setSelectedStudentIds((current) => {
+      const next = new Set(current);
+      if (isCurrentPageSelected) {
+        visibleStudentRows.forEach(({ student }) => next.delete(student.ID));
+      } else {
+        visibleStudentRows.forEach(({ student }) => next.add(student.ID));
+      }
+      return next;
+    });
+  }
+
+  function toggleStudentSelection(studentID: string) {
+    setSelectedStudentIds((current) => {
+      const next = new Set(current);
+      if (next.has(studentID)) next.delete(studentID);
+      else next.add(studentID);
+      return next;
+    });
+  }
+
+  function openBulkMoveModal() {
+    setBulkMoveClassId("");
+    setBulkMoveError("");
+    setIsBulkMoveModalOpen(true);
+  }
+
+  async function handleBulkMove() {
+    if (isBulkMoving) return;
+    if (selectedStudentIds.size === 0) {
+      setBulkMoveError("Pilih minimal satu siswa untuk dipindahkan.");
+      return;
+    }
+    if (!bulkMoveClassId) {
+      setBulkMoveError("Pilih kelas tujuan terlebih dahulu.");
+      return;
+    }
+
+    setIsBulkMoving(true);
+    setBulkMoveError("");
+    setBulkMoveSuccess("");
+    try {
+      const result = await apiFetch<{ message: string; moved_count: number }>(
+        "/api/admin/student-class-assignments/bulk",
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            student_ids: Array.from(selectedStudentIds),
+            class_id: Number(bulkMoveClassId),
+          }),
+        },
+      );
+      setSelectedStudentIds(new Set());
+      setIsBulkMoveModalOpen(false);
+      setBulkMoveClassId("");
+      setBulkMoveSuccess(`${result.moved_count} siswa berhasil dipindahkan.`);
+      await loadData();
+    } catch (error) {
+      setBulkMoveError(getErrorMessage(error, "Pemindahan siswa gagal. Silakan coba kembali."));
+    } finally {
+      setIsBulkMoving(false);
+    }
+  }
+
   function openClassDetail(schoolClass: Class) {
     setSelectedClass(schoolClass);
     setStudentSearch("");
@@ -497,6 +579,11 @@ function AdminClassesContent() {
           {pageError}
         </p>
       )}
+      {bulkMoveSuccess && (
+        <p className="mb-5 rounded-lg border border-brand/20 bg-brand/5 px-4 py-3 text-sm text-brand-dark" role="status">
+          {bulkMoveSuccess}
+        </p>
+      )}
 
       <div aria-label="Bagian manajemen kelas" className="mb-5 flex flex-wrap gap-2 border-b border-line">
         {([
@@ -523,6 +610,7 @@ function AdminClassesContent() {
               onChange={(value) => {
                 setStudentSearch(value);
                 setStudentPage(1);
+                setSelectedStudentIds(new Set());
               }}
               placeholder="Cari nama atau NIS..."
               value={studentSearch}
@@ -533,6 +621,7 @@ function AdminClassesContent() {
                 setStudentMajorFilter(event.target.value);
                 setStudentClassFilter("");
                 setStudentPage(1);
+                setSelectedStudentIds(new Set());
               }} value={studentMajorFilter}>
                 <option value="">Semua jurusan</option>
                 {majors.map((major) => <option key={major.ID} value={major.ID}>{major.MajorName}</option>)}
@@ -543,6 +632,7 @@ function AdminClassesContent() {
               <select className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15" onChange={(event) => {
                 setStudentClassFilter(event.target.value);
                 setStudentPage(1);
+                setSelectedStudentIds(new Set());
               }} value={studentClassFilter}>
                 <option value="">Semua kelas</option>
                 {studentClassGroups.map((group) => (
@@ -562,6 +652,30 @@ function AdminClassesContent() {
             </p>
             <p className="text-xs text-muted">Hasil sesuai filter saat ini</p>
           </div>
+          {selectedStudentIds.size > 0 && (
+            <div className="flex flex-col gap-3 border-b border-line bg-brand/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <p className="text-sm font-semibold text-brand-dark" aria-live="polite">
+                {selectedStudentIds.size.toLocaleString("id-ID")} siswa dipilih
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className="min-h-10 rounded-lg border border-line bg-white px-3.5 text-sm font-semibold text-ink transition hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  onClick={() => setSelectedStudentIds(new Set())}
+                  type="button"
+                >
+                  Batalkan Pilihan
+                </button>
+                <button
+                  className="min-h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={isBulkMoving}
+                  onClick={openBulkMoveModal}
+                  type="button"
+                >
+                  Pindahkan Siswa
+                </button>
+              </div>
+            </div>
+          )}
           {isLoading ? (
             <div className="p-5"><TableSkeleton columns={5} rows={8} /></div>
           ) : filteredStudentRows.length === 0 ? (
@@ -575,12 +689,32 @@ function AdminClassesContent() {
               <table className="w-full min-w-[1050px] border-collapse text-left">
                 <thead className="bg-gradient-to-r from-brand/10 via-brand/5 to-surface">
                   <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+                    <th className="w-12 px-4 py-3.5">
+                      <input
+                        aria-label="Pilih semua siswa di halaman ini"
+                        checked={isCurrentPageSelected}
+                        className="size-4 cursor-pointer rounded border-line accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                        disabled={visibleStudentRows.length === 0}
+                        onChange={toggleCurrentPageSelection}
+                        ref={selectCurrentPageRef}
+                        type="checkbox"
+                      />
+                    </th>
                     <th className="px-5 py-3.5">Nama dan Email</th><th className="px-5 py-3.5">NIS</th><th className="px-5 py-3.5">Kelas</th><th className="px-5 py-3.5">Jurusan</th><th className="px-5 py-3.5 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {visibleStudentRows.map(({ student, className, majorName }) => (
                     <tr className="transition-colors hover:bg-brand/5" key={student.ID}>
+                      <td className="px-4 py-4">
+                        <input
+                          aria-label={`Pilih ${student.Name}`}
+                          checked={selectedStudentIds.has(student.ID)}
+                          className="size-4 cursor-pointer rounded border-line accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                          onChange={() => toggleStudentSelection(student.ID)}
+                          type="checkbox"
+                        />
+                      </td>
                       <td className="px-5 py-4">
                         <p className="text-sm font-semibold text-ink">{student.Name}</p>
                         <p className="mt-0.5 text-xs text-muted">{student.Email}</p>
@@ -908,6 +1042,64 @@ function AdminClassesContent() {
               <div className="flex justify-end border-t border-line pt-4">
                 <button className="min-h-10 rounded-lg border border-line px-4 text-sm font-semibold text-ink hover:bg-surface" onClick={() => setSelectedClass(null)} type="button">Tutup detail</button>
               </div>
+          </div>
+        </Modal>
+      )}
+
+      {isBulkMoveModalOpen && (
+        <Modal
+          maxWidth="max-w-lg"
+          onClose={() => {
+            if (!isBulkMoving) setIsBulkMoveModalOpen(false);
+          }}
+          title="Pindahkan Siswa Massal"
+        >
+          <div className="mt-6 space-y-5">
+            <p className="rounded-xl border border-brand/15 bg-brand/5 px-4 py-3 text-sm text-brand-dark">
+              Anda akan memindahkan <strong>{selectedStudentIds.size.toLocaleString("id-ID")} siswa</strong> ke satu kelas tujuan.
+            </p>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-ink">Kelas tujuan</span>
+              <select
+                className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                disabled={isBulkMoving}
+                onChange={(event) => {
+                  setBulkMoveClassId(event.target.value);
+                  setBulkMoveError("");
+                }}
+                value={bulkMoveClassId}
+              >
+                <option value="">Pilih kelas tujuan</option>
+                {[...classes]
+                  .sort((left, right) => left.ClassName.localeCompare(right.ClassName, "id"))
+                  .map((schoolClass) => (
+                    <option key={schoolClass.ID} value={schoolClass.ID}>{schoolClass.ClassName}</option>
+                  ))}
+              </select>
+            </label>
+            {bulkMoveError && (
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">
+                {bulkMoveError}
+              </p>
+            )}
+            <div className="flex justify-end gap-3 border-t border-line pt-4">
+              <button
+                className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink transition hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isBulkMoving}
+                onClick={() => setIsBulkMoveModalOpen(false)}
+                type="button"
+              >
+                Batal
+              </button>
+              <button
+                className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isBulkMoving}
+                onClick={() => void handleBulkMove()}
+                type="button"
+              >
+                {isBulkMoving ? "Memindahkan..." : "Konfirmasi Pemindahan"}
+              </button>
+            </div>
           </div>
         </Modal>
       )}
