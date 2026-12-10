@@ -26,9 +26,17 @@ interface GradesResponse {
 }
 
 type Semester = "Ganjil" | "Genap";
+type WeightPreset = "50-50" | "40-60" | "30-70" | "60-40" | "custom";
 
 const pageSize = 15;
 const academicYearPattern = /^\d{4}\/\d{4}$/;
+const weightPresets: { key: WeightPreset; label: string; assignment?: number; quiz?: number }[] = [
+  { key: "50-50", label: "Tugas 50% · Kuis 50%", assignment: 50, quiz: 50 },
+  { key: "40-60", label: "Tugas 40% · Kuis 60%", assignment: 40, quiz: 60 },
+  { key: "30-70", label: "Tugas 30% · Kuis 70%", assignment: 30, quiz: 70 },
+  { key: "60-40", label: "Tugas 60% · Kuis 40%", assignment: 60, quiz: 40 },
+  { key: "custom", label: "Custom" },
+];
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -61,6 +69,7 @@ function GuruGradesContent() {
   const [teachingKey, setTeachingKey] = useState("");
   const [semester, setSemester] = useState<Semester>("Ganjil");
   const [academicYear, setAcademicYear] = useState("2026/2027");
+  const [weightPreset, setWeightPreset] = useState<WeightPreset>("40-60");
   const [assignmentWeight, setAssignmentWeight] = useState("40");
   const [quizWeight, setQuizWeight] = useState("60");
   const [sampleAssignmentAverage, setSampleAssignmentAverage] = useState("80");
@@ -200,10 +209,35 @@ function GuruGradesContent() {
   const visibleGrades = filteredGrades.slice((safePage - 1) * pageSize, safePage * pageSize);
   const weightsSummary = selectedWeights();
   const totalWeight = weightsSummary ? weightsSummary.assignment + weightsSummary.quiz : 0;
-  const sampleFinalScore = (Number(sampleAssignmentAverage) * Number(assignmentWeight) +
-    Number(sampleQuizAverage) * Number(quizWeight)) / 100;
+  const totalWeightLabel = weightsSummary ? formatNumber(totalWeight) : "—";
+  const assignmentAverage = Number(sampleAssignmentAverage);
+  const quizAverage = Number(sampleQuizAverage);
+  const hasAssignments = (componentCounts?.assignments ?? 0) > 0;
+  const hasQuizzes = (componentCounts?.quizzes ?? 0) > 0;
+  const sampleFinalScore = hasAssignments && !hasQuizzes
+    ? assignmentAverage
+    : !hasAssignments && hasQuizzes
+      ? quizAverage
+      : (assignmentAverage * Number(assignmentWeight) + quizAverage * Number(quizWeight)) / 100;
+  const sampleCalculation = hasAssignments && !hasQuizzes
+    ? `Contoh: rata-rata tugas/projek ${formatNumber(assignmentAverage)} = `
+    : !hasAssignments && hasQuizzes
+      ? `Contoh: rata-rata kuis/ujian ${formatNumber(quizAverage)} = `
+      : `Contoh: ${formatNumber(assignmentAverage)}% × ${assignmentWeight}% + ${formatNumber(quizAverage)}% × ${quizWeight}% = `;
+  const weightValidationError = weightsSummary && (
+    weightsSummary.assignment < 0 || weightsSummary.assignment > 100 ||
+    weightsSummary.quiz < 0 || weightsSummary.quiz > 100
+  )
+    ? "Bobot masing-masing kategori harus antara 0% dan 100%."
+    : !weightsSummary
+      ? "Masukkan bobot untuk kedua kategori."
+      : totalWeight !== 100
+      ? "Total bobot harus tepat 100%."
+      : "";
+  const hasValidWeights = weightsSummary !== null && weightValidationError === "";
 
   function selectedWeights(): { assignment: number; quiz: number } | null {
+    if (!assignmentWeight.trim() || !quizWeight.trim()) return null;
     const assignment = Number(assignmentWeight);
     const quiz = Number(quizWeight);
     if (!Number.isFinite(assignment) || !Number.isFinite(quiz)) return null;
@@ -216,11 +250,15 @@ function GuruGradesContent() {
       return "Tahun ajaran harus menggunakan format YYYY/YYYY, misalnya 2026/2027.";
     }
     const weights = selectedWeights();
-    if (!weights || weights.assignment < 0 || weights.quiz < 0) {
-      return "Bobot tugas dan kuis harus berupa angka nol atau lebih.";
+    if (!weights) return "Masukkan bobot untuk kedua kategori.";
+    if (
+      weights.assignment < 0 || weights.assignment > 100 ||
+      weights.quiz < 0 || weights.quiz > 100
+    ) {
+      return "Bobot masing-masing kategori harus antara 0% dan 100%.";
     }
     if (weights.assignment + weights.quiz !== 100) {
-      return "Total Bobot Tugas dan Bobot Kuis harus 100.";
+      return "Total bobot harus tepat 100%.";
     }
     if (componentError) return componentError;
     if (isLoadingComponents || componentCounts === null) return "Tunggu sampai jumlah tugas dan kuis selesai dimuat.";
@@ -228,30 +266,6 @@ function GuruGradesContent() {
       return "Belum ada tugas atau kuis untuk kelas ini.";
     }
     return "";
-  }
-
-  function updateAssignmentWeight(value: string) {
-    const parsed = Number(value);
-    if (value === "" || !Number.isFinite(parsed)) {
-      setAssignmentWeight("0");
-      setQuizWeight("100");
-      return;
-    }
-    const assignment = Math.min(100, Math.max(0, parsed));
-    setAssignmentWeight(String(assignment));
-    setQuizWeight(String(100 - assignment));
-  }
-
-  function updateQuizWeight(value: string) {
-    const parsed = Number(value);
-    if (value === "" || !Number.isFinite(parsed)) {
-      setQuizWeight("0");
-      setAssignmentWeight("100");
-      return;
-    }
-    const quiz = Math.min(100, Math.max(0, parsed));
-    setQuizWeight(String(quiz));
-    setAssignmentWeight(String(100 - quiz));
   }
 
   function requestGenerate() {
@@ -401,69 +415,81 @@ function GuruGradesContent() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-ink" id="final-grade-weights">Bobot Nilai Akhir</h3>
-                <p className="mt-1 text-sm text-muted">Atur proporsi tugas/projek dan kuis/ujian. Total bobot selalu 100%.</p>
+                <p className="mt-1 text-sm text-muted">Bobot menentukan seberapa besar rata-rata tiap kategori berkontribusi pada nilai akhir.</p>
               </div>
-              <p className="text-sm font-semibold text-brand-dark">Total {totalWeight}%</p>
+              <p className="text-sm font-semibold text-brand-dark">Total {totalWeightLabel}%</p>
             </div>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-ink">Tugas & Projek (%)</span>
-                <input
-                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
-                  disabled={isGenerating}
-                  max="100"
-                  min="0"
-                  onChange={(event) => updateAssignmentWeight(event.target.value)}
-                  step="1"
-                  type="number"
-                  value={assignmentWeight}
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-ink">Kuis & Ujian (%)</span>
-                <input
-                  className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
-                  disabled={isGenerating}
-                  max="100"
-                  min="0"
-                  onChange={(event) => updateQuizWeight(event.target.value)}
-                  step="1"
-                  type="number"
-                  value={quizWeight}
-                />
-              </label>
-            </div>
+            {weightPreset === "custom" && (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-medium text-ink">Tugas & Projek (%)</span>
+                  <input
+                    className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
+                    disabled={isGenerating}
+                    max="100"
+                    min="0"
+                    onChange={(event) => setAssignmentWeight(event.target.value)}
+                    step="1"
+                    type="number"
+                    value={assignmentWeight}
+                    required
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-medium text-ink">Kuis & Ujian (%)</span>
+                  <input
+                    className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
+                    disabled={isGenerating}
+                    max="100"
+                    min="0"
+                    onChange={(event) => setQuizWeight(event.target.value)}
+                    step="1"
+                    type="number"
+                    value={quizWeight}
+                    required
+                  />
+                </label>
+              </div>
+            )}
             <div aria-label="Preset bobot" className="mt-4 flex flex-wrap gap-2">
-              {[
-                { assignment: 50, quiz: 50 },
-                { assignment: 40, quiz: 60 },
-                { assignment: 30, quiz: 70 },
-                { assignment: 60, quiz: 40 },
-              ].map((preset) => (
+              {weightPresets.map((preset) => (
                 <button
                   className={`min-h-9 rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60 ${
-                    Number(assignmentWeight) === preset.assignment
+                    weightPreset === preset.key
                       ? "border-brand bg-brand/10 text-brand-dark"
                       : "border-line bg-white text-ink hover:bg-surface"
                   }`}
+                  aria-pressed={weightPreset === preset.key}
                   disabled={isGenerating}
-                  key={`${preset.assignment}-${preset.quiz}`}
+                  key={preset.key}
                   onClick={() => {
-                    setAssignmentWeight(String(preset.assignment));
-                    setQuizWeight(String(preset.quiz));
+                    setWeightPreset(preset.key);
+                    if (preset.assignment !== undefined && preset.quiz !== undefined) {
+                      setAssignmentWeight(String(preset.assignment));
+                      setQuizWeight(String(preset.quiz));
+                    }
                   }}
                   type="button"
                 >
-                  {preset.assignment}/{preset.quiz}
+                  {preset.label}
                 </button>
               ))}
             </div>
+            {weightPreset === "custom" && (
+              <p
+                aria-live="polite"
+                className={`mt-3 text-sm ${weightValidationError ? "text-red-700" : "text-brand-dark"}`}
+                role={weightValidationError ? "alert" : "status"}
+              >
+                {weightValidationError || "Total bobot sudah tepat 100%."}
+              </p>
+            )}
             <p className="mt-4 rounded-lg border border-brand/15 bg-white px-3 py-2.5 text-sm leading-6 text-ink">
-              Nilai Akhir = (Rata-rata Tugas & Projek x {assignmentWeight}%) + (Rata-rata Kuis & Ujian x {quizWeight}%)
+              Nilai akhir menggabungkan rata-rata tugas/projek dan kuis/ujian sesuai bobot yang dipilih.
             </p>
             <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-ink">Contoh rata-rata tugas</span>
+                <span className="mb-1.5 block text-sm font-medium text-ink">Contoh rata-rata tugas/projek</span>
                 <input
                   className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                   max="100"
@@ -475,7 +501,7 @@ function GuruGradesContent() {
                 />
               </label>
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-ink">Contoh rata-rata kuis</span>
+                <span className="mb-1.5 block text-sm font-medium text-ink">Contoh rata-rata kuis/ujian</span>
                 <input
                   className="h-11 w-full rounded-xl border border-line/80 bg-surface/50 px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10 motion-reduce:transition-none"
                   max="100"
@@ -486,10 +512,21 @@ function GuruGradesContent() {
                   value={sampleQuizAverage}
                 />
               </label>
-              <p aria-live="polite" className="pb-2 text-sm font-semibold text-brand-dark sm:max-w-56">
-                Contoh: rata-rata tugas {sampleAssignmentAverage || 0} dan rata-rata kuis {sampleQuizAverage || 0} menghasilkan nilai akhir {formatNumber(sampleFinalScore || 0)}
-              </p>
+              <div aria-live="polite" className="rounded-lg border border-brand/15 bg-white px-3 py-2.5 text-sm leading-5 text-ink sm:max-w-64">
+                <p className="font-semibold text-brand-dark">Ringkasan perkiraan nilai</p>
+                <p className="mt-1">Tugas/projek: {formatNumber(assignmentAverage)}% × {assignmentWeight}%</p>
+                <p>Kuis/ujian: {formatNumber(quizAverage)}% × {quizWeight}%</p>
+                <p className="mt-1 font-semibold">
+                  Nilai akhir: {hasValidWeights ? formatNumber(sampleFinalScore) : "—"}
+                </p>
+                <p className="mt-2 text-xs text-muted">
+                  {sampleCalculation} {hasValidWeights ? formatNumber(sampleFinalScore) : "—"}
+                </p>
+              </div>
             </div>
+            <p className="text-xs leading-5 text-muted">
+              Simulasi memakai rata-rata contoh yang diisi. Nilai aktual dihitung dari skor tugas dan kuis siswa saat Generate Nilai.
+            </p>
           </section>
 
           {selectedTeaching && (
@@ -537,7 +574,8 @@ function GuruGradesContent() {
               disabled={
                 isGenerating || isTeachingLoading || !selectedTeaching || isLoadingComponents ||
                 componentCounts === null || componentError !== "" ||
-                (componentCounts.assignments === 0 && componentCounts.quizzes === 0)
+                (componentCounts.assignments === 0 && componentCounts.quizzes === 0) ||
+                (weightPreset === "custom" && !hasValidWeights)
               }
               type="submit"
             >

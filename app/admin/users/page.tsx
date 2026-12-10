@@ -7,6 +7,7 @@ import Modal from "@/components/admin/Modal";
 import PageHeader from "@/components/admin/PageHeader";
 import Pagination from "@/components/admin/Pagination";
 import SearchInput from "@/components/admin/SearchInput";
+import StudentFormFields from "@/components/admin/StudentFormFields";
 import TableSkeleton from "@/components/admin/TableSkeleton";
 import { apiFetch, apiFetchList } from "@/lib/api";
 import type { Class as SchoolClass, User } from "@/types";
@@ -48,14 +49,6 @@ interface UserFormErrors {
   roleId?: string;
   password?: string;
   request?: string;
-}
-
-interface ImportResponse {
-  detail?: {
-    guru_baru?: number;
-    siswa_baru?: number;
-    kelas_baru?: number;
-  };
 }
 
 const emptyForm: UserForm = {
@@ -105,10 +98,11 @@ function AddIcon() {
   );
 }
 
-function UploadIcon() {
+function PasswordIcon() {
   return (
     <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
-      <path d="M12 15V3M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" />
+      <rect height="10" rx="2" stroke="currentColor" strokeWidth="1.7" width="16" x="4" y="10" />
+      <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v2" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" />
     </svg>
   );
 }
@@ -155,13 +149,16 @@ export default function AdminUsersPage() {
   const [formErrors, setFormErrors] = useState<UserFormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [passwordUser, setPasswordUser] = useState<ManagedUser | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [isNewPasswordVisible, setIsNewPasswordVisible] = useState(false);
+  const [isConfirmPasswordVisible, setIsConfirmPasswordVisible] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [isPasswordSaving, setIsPasswordSaving] = useState(false);
   const [deletingUser, setDeletingUser] = useState<ManagedUser | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [importFile, setImportFile] = useState<File | null>(null);
-  const [importError, setImportError] = useState("");
-  const [importSummary, setImportSummary] = useState("");
-  const [isImporting, setIsImporting] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
 
   async function loadUsers() {
     setIsLoading(true);
@@ -237,6 +234,17 @@ export default function AdminUsersPage() {
     setFormErrors({});
     setIsPasswordVisible(false);
     setIsModalOpen(true);
+  }
+
+  function openPasswordModal(user: ManagedUser) {
+    setPasswordUser(user);
+    setNewPassword("");
+    setConfirmNewPassword("");
+    setIsNewPasswordVisible(false);
+    setIsConfirmPasswordVisible(false);
+    setPasswordError("");
+    setPageError("");
+    setSuccessMessage("");
   }
 
   function validateForm(): boolean {
@@ -340,37 +348,32 @@ export default function AdminUsersPage() {
     }
   }
 
-  async function handleImport(event: FormEvent<HTMLFormElement>) {
+  async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!importFile) {
-      setImportError("Pilih file Excel berformat .xlsx terlebih dahulu.");
+    if (!passwordUser) return;
+    if (!newPassword.trim() || !confirmNewPassword.trim()) {
+      setPasswordError("Password baru dan konfirmasi password wajib diisi.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError("Konfirmasi password baru tidak sama.");
       return;
     }
 
-    setIsImporting(true);
-    setImportError("");
-    setImportSummary("");
-    const formData = new FormData();
-    formData.append("file", importFile);
-
+    setIsPasswordSaving(true);
+    setPasswordError("");
     try {
-      const response = await apiFetch<ImportResponse>("/api/admin/import", {
-        method: "POST",
-        body: formData,
+      await apiFetch(`/api/admin/users/${encodeURIComponent(passwordUser.ID)}/password`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ new_password: newPassword }),
       });
-      const detail = response?.detail;
-      setImportSummary(
-        detail
-          ? `Import berhasil: ${detail.guru_baru ?? 0} guru baru, ${detail.siswa_baru ?? 0} siswa baru, ${detail.kelas_baru ?? 0} kelas baru.`
-          : "Import berhasil.",
-      );
-      setImportFile(null);
-      setIsImportModalOpen(false);
-      await Promise.all([loadUsers(), loadClasses()]);
+      setPasswordUser(null);
+      setSuccessMessage(`Password akun ${passwordUser.Name} berhasil diperbarui.`);
     } catch (error) {
-      setImportError(getErrorMessage(error, "File Excel gagal diimpor."));
+      setPasswordError(getErrorMessage(error, "Password gagal diperbarui."));
     } finally {
-      setIsImporting(false);
+      setIsPasswordSaving(false);
     }
   }
 
@@ -383,28 +386,14 @@ export default function AdminUsersPage() {
     <div className="mx-auto max-w-[1440px]">
       <PageHeader
         actions={
-          <>
-            <button
-              className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg border border-line bg-white px-4 text-sm font-semibold text-ink transition-colors hover:border-brand/40 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
-              onClick={() => {
-                setImportFile(null);
-                setImportError("");
-                setIsImportModalOpen(true);
-              }}
-              type="button"
-            >
-              <span className="size-[18px] text-brand"><UploadIcon /></span>
-              Import Excel
-            </button>
-            <button
-              className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
-              onClick={openAddModal}
-              type="button"
-            >
-              <span className="size-[18px]"><AddIcon /></span>
-              Tambah Akun
-            </button>
-          </>
+          <button
+            className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
+            onClick={openAddModal}
+            type="button"
+          >
+            <span className="size-[18px]"><AddIcon /></span>
+            Tambah Akun
+          </button>
         }
         description="Kelola akun dan akses pengguna NexaEdu."
         eyebrow="Administrasi pengguna"
@@ -416,9 +405,9 @@ export default function AdminUsersPage() {
           {pageError}
         </p>
       )}
-      {importSummary && (
+      {successMessage && (
         <p className="mb-5 rounded-lg border border-brand/20 bg-brand/5 px-4 py-3 text-sm text-brand-dark" role="status">
-          {importSummary}
+          {successMessage}
         </p>
       )}
 
@@ -471,7 +460,7 @@ export default function AdminUsersPage() {
             description={
               searchTerm || roleFilter !== "all"
                 ? "Coba ubah kata pencarian atau filter role yang dipilih."
-                : "Tambahkan akun baru atau impor daftar pengguna dari file Excel."
+                : "Tambahkan akun baru untuk mulai mengelola pengguna."
             }
             icon={<span className="size-6"><SearchIcon /></span>}
             title="Tidak ada akun ditemukan"
@@ -510,7 +499,7 @@ export default function AdminUsersPage() {
                         <div className="flex justify-end gap-2">
                           <button
                             aria-label={`Edit akun ${user.Name}`}
-                            className="inline-flex size-9 items-center justify-center rounded-lg border border-line text-muted transition hover:border-brand/40 hover:bg-brand/5 hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                            className="inline-flex size-9 items-center justify-center rounded-lg border border-brand/30 bg-brand/5 text-brand-dark transition-colors hover:border-brand/55 hover:bg-brand/10 hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                             onClick={() => openEditModal(user)}
                             title="Edit akun"
                             type="button"
@@ -518,8 +507,18 @@ export default function AdminUsersPage() {
                             <span className="size-[17px]"><EditIcon /></span>
                           </button>
                           <button
+                            aria-label={`Ubah password akun ${user.Name}`}
+                            className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-brand/45 bg-brand/5 px-2.5 text-xs font-semibold text-brand-dark transition-colors hover:border-brand/65 hover:bg-brand/10 hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                            onClick={() => openPasswordModal(user)}
+                            title="Ubah Password"
+                            type="button"
+                          >
+                            <span className="size-4"><PasswordIcon /></span>
+                            Ubah Password
+                          </button>
+                          <button
                             aria-label={`Hapus akun ${user.Name}`}
-                            className="inline-flex size-9 items-center justify-center rounded-lg border border-line text-muted transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+                            className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-red-50/60 text-red-600 transition-colors hover:border-red-300 hover:bg-red-100 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
                             onClick={() => {
                               setPageError("");
                               setDeletingUser(user);
@@ -557,71 +556,61 @@ export default function AdminUsersPage() {
           title={editingUser ? "Edit Akun Pengguna" : "Tambah Akun Pengguna"}
         >
           <form className="mt-6 space-y-5" noValidate onSubmit={handleSubmit}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-name">Nama Lengkap</label>
-                <input
-                  autoComplete="name"
-                  className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/15"
-                  id="user-name"
-                  onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-                  required
-                  value={form.name}
-                />
-                {formErrors.name && <p className="mt-1 text-xs text-red-600">{formErrors.name}</p>}
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-email">Email</label>
-                <input
-                  autoComplete="email"
-                  className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/15"
-                  id="user-email"
-                  onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
-                  required
-                  type="email"
-                  value={form.email}
-                />
-                {formErrors.email && <p className="mt-1 text-xs text-red-600">{formErrors.email}</p>}
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-role">Role</label>
-                <select
-                  className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
-                  id="user-role"
-                  onChange={(event) => setForm((current) => ({ ...current, roleId: event.target.value }))}
-                  value={form.roleId}
-                >
-                  {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
-                </select>
-                {formErrors.roleId && <p className="mt-1 text-xs text-red-600">{formErrors.roleId}</p>}
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-password">
-                  Password{editingUser ? " (opsional)" : ""}
-                </label>
-                <div className="relative">
-                  <input
-                    autoComplete="new-password"
-                    className="h-11 w-full rounded-lg border border-line px-3 pr-11 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/15"
-                    id="user-password"
-                    onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
-                    placeholder={editingUser ? "Kosongkan jika tidak ingin mengubah password" : "Masukkan password"}
-                    required={!editingUser}
-                    type={isPasswordVisible ? "text" : "password"}
-                    value={form.password}
-                  />
-                  <button
-                    aria-label={isPasswordVisible ? "Sembunyikan password" : "Tampilkan password"}
-                    className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-brand"
-                    onClick={() => setIsPasswordVisible((visible) => !visible)}
-                    type="button"
-                  >
-                    <EyeIcon visible={isPasswordVisible} />
-                  </button>
+            {Number(form.roleId) === 3 ? (
+              <StudentFormFields
+                classes={sortedClasses}
+                classError={classError}
+                errors={formErrors}
+                idPrefix="user-student"
+                isEditing={editingUser !== null}
+                onChange={(field, value) => setForm((current) => ({ ...current, [field]: value }))}
+                roleField={(
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-role">Role</label>
+                    <select
+                      className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                      id="user-role"
+                      onChange={(event) => setForm((current) => ({ ...current, roleId: event.target.value }))}
+                      value={form.roleId}
+                    >
+                      {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+                    </select>
+                    {formErrors.roleId && <p className="mt-1 text-xs text-red-600">{formErrors.roleId}</p>}
+                  </div>
+                )}
+                values={form}
+              />
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-name">Nama Lengkap</label>
+                    <input autoComplete="name" className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/15" id="user-name" onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} required value={form.name} />
+                    {formErrors.name && <p className="mt-1 text-xs text-red-600">{formErrors.name}</p>}
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-email">Email</label>
+                    <input autoComplete="email" className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/15" id="user-email" onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} required type="email" value={form.email} />
+                    {formErrors.email && <p className="mt-1 text-xs text-red-600">{formErrors.email}</p>}
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-role">Role</label>
+                    <select className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15" id="user-role" onChange={(event) => setForm((current) => ({ ...current, roleId: event.target.value }))} value={form.roleId}>
+                      {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+                    </select>
+                    {formErrors.roleId && <p className="mt-1 text-xs text-red-600">{formErrors.roleId}</p>}
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-password">Password</label>
+                    <div className="relative">
+                      <input autoComplete="new-password" className="h-11 w-full rounded-lg border border-line px-3 pr-11 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/15" id="user-password" onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} placeholder="Masukkan password" required={!editingUser} type={isPasswordVisible ? "text" : "password"} value={form.password} />
+                      <button aria-label={isPasswordVisible ? "Sembunyikan password" : "Tampilkan password"} className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-brand" onClick={() => setIsPasswordVisible((visible) => !visible)} type="button"><EyeIcon visible={isPasswordVisible} /></button>
+                    </div>
+                    {formErrors.password && <p className="mt-1 text-xs text-red-600">{formErrors.password}</p>}
+                  </div>
                 </div>
-                {formErrors.password && <p className="mt-1 text-xs text-red-600">{formErrors.password}</p>}
-              </div>
-            </div>
+              </>
+            )}
 
             {Number(form.roleId) === 2 && (
               <div className="grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
@@ -652,43 +641,6 @@ export default function AdminUsersPage() {
               </div>
             )}
 
-            {Number(form.roleId) === 3 && (
-              <div className="grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-nisn">NISN</label>
-                  <input className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="user-nisn" onChange={(event) => setForm((current) => ({ ...current, nisnNip: event.target.value }))} value={form.nisnNip} />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-nis">NIS</label>
-                  <input className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="user-nis" onChange={(event) => setForm((current) => ({ ...current, nis: event.target.value }))} value={form.nis} />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="user-class">Kelas</label>
-                  <select className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="user-class" onChange={(event) => setForm((current) => ({ ...current, classId: event.target.value }))} value={form.classId}>
-                    <option value="">Belum ada kelas</option>
-                    {sortedClasses.map((schoolClass) => <option key={schoolClass.ID} value={schoolClass.ID}>{schoolClass.ClassName}</option>)}
-                  </select>
-                  {classError && <p className="mt-1 text-xs text-red-600">{classError}</p>}
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="student-birthplace">Tempat Lahir</label>
-                  <input className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="student-birthplace" onChange={(event) => setForm((current) => ({ ...current, tempatLahir: event.target.value }))} value={form.tempatLahir} />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="student-birthdate">Tanggal Lahir</label>
-                  <input className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="student-birthdate" onChange={(event) => setForm((current) => ({ ...current, tanggalLahir: event.target.value }))} type="date" value={form.tanggalLahir} />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="student-gender">Jenis Kelamin</label>
-                  <select className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="student-gender" onChange={(event) => setForm((current) => ({ ...current, jenisKelamin: event.target.value }))} value={form.jenisKelamin}>
-                    <option value="">Pilih jenis kelamin</option>
-                    <option value="Laki-laki">Laki-laki</option>
-                    <option value="Perempuan">Perempuan</option>
-                  </select>
-                </div>
-              </div>
-            )}
-
             {formErrors.request && (
               <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">
                 {formErrors.request}
@@ -706,58 +658,77 @@ export default function AdminUsersPage() {
         </Modal>
       )}
 
-      {isImportModalOpen && (
+      {passwordUser && (
         <Modal
-          maxWidth="max-w-2xl"
+          maxWidth="max-w-lg"
           onClose={() => {
-            if (!isImporting) setIsImportModalOpen(false);
+            if (!isPasswordSaving) setPasswordUser(null);
           }}
-          title="Import Data Excel"
+          title="Ubah Password"
         >
-          <form className="mt-6 space-y-5" onSubmit={handleImport}>
-            <div className="rounded-lg border border-line bg-surface p-4 text-sm text-muted">
-              <p className="font-semibold text-ink">Format file</p>
-              <p className="mt-1">File .xlsx harus memiliki sheet dengan baris pertama sebagai header.</p>
-              <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-                <div>
-                  <dt className="font-semibold text-ink">Sheet “Guru”</dt>
-                  <dd className="mt-1 leading-5">Nama, Email, Password, NIP, Tempat Lahir, Tanggal Lahir, JK, Mapel</dd>
-                </div>
-                <div>
-                  <dt className="font-semibold text-ink">Sheet “Siswa”</dt>
-                  <dd className="mt-1 leading-5">Nama, Email, Password, NISN, NIS, Tempat Lahir, Tanggal Lahir, JK, Kelas</dd>
-                </div>
-              </dl>
-            </div>
-
+          <form className="mt-6 space-y-5" noValidate onSubmit={handlePasswordSubmit}>
+            <p className="text-sm text-muted">
+              Atur password baru untuk akun {passwordUser.Name}. Password lama tidak diperlukan.
+            </p>
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="import-file">
-                File Excel (.xlsx)
+              <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="new-user-password">
+                Password Baru
               </label>
-              <input
-                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                className="block min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink file:mr-3 file:rounded-md file:border-0 file:bg-brand/10 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-brand"
-                id="import-file"
-                onChange={(event) => {
-                  setImportFile(event.target.files?.[0] ?? null);
-                  setImportError("");
-                }}
-                required
-                type="file"
-              />
+              <div className="relative">
+                <input
+                  autoComplete="new-password"
+                  className="h-11 w-full rounded-lg border border-line px-3 pr-11 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  id="new-user-password"
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  required
+                  type={isNewPasswordVisible ? "text" : "password"}
+                  value={newPassword}
+                />
+                <button
+                  aria-label={isNewPasswordVisible ? "Sembunyikan password baru" : "Tampilkan password baru"}
+                  className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-brand"
+                  onClick={() => setIsNewPasswordVisible((visible) => !visible)}
+                  type="button"
+                >
+                  <EyeIcon visible={isNewPasswordVisible} />
+                </button>
+              </div>
             </div>
-
-            {importError && (
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="confirm-new-user-password">
+                Konfirmasi Password Baru
+              </label>
+              <div className="relative">
+                <input
+                  autoComplete="new-password"
+                  className="h-11 w-full rounded-lg border border-line px-3 pr-11 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  id="confirm-new-user-password"
+                  onChange={(event) => setConfirmNewPassword(event.target.value)}
+                  required
+                  type={isConfirmPasswordVisible ? "text" : "password"}
+                  value={confirmNewPassword}
+                />
+                <button
+                  aria-label={isConfirmPasswordVisible ? "Sembunyikan konfirmasi password" : "Tampilkan konfirmasi password"}
+                  className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-brand"
+                  onClick={() => setIsConfirmPasswordVisible((visible) => !visible)}
+                  type="button"
+                >
+                  <EyeIcon visible={isConfirmPasswordVisible} />
+                </button>
+              </div>
+            </div>
+            {passwordError && (
               <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">
-                {importError}
+                {passwordError}
               </p>
             )}
             <div className="flex justify-end gap-3 border-t border-line pt-4">
-              <button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink transition hover:bg-surface disabled:opacity-60" disabled={isImporting} onClick={() => setIsImportModalOpen(false)} type="button">
+              <button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink transition hover:bg-surface disabled:opacity-60" disabled={isPasswordSaving} onClick={() => setPasswordUser(null)} type="button">
                 Batal
               </button>
-              <button className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60" disabled={isImporting} type="submit">
-                {isImporting ? "Mengimpor..." : "Import Data"}
+              <button className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60" disabled={isPasswordSaving} type="submit">
+                {isPasswordSaving ? "Menyimpan..." : "Simpan Password"}
               </button>
             </div>
           </form>

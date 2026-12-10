@@ -27,7 +27,6 @@ const navigation = [
     ],
   },
   { label: "Data Guru", href: "/admin/teachers", icon: "teacher" },
-  { label: "Data Siswa", href: "/admin/students", icon: "student" },
 ] as const;
 
 type NavigationIconName =

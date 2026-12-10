@@ -8,8 +8,10 @@ import Modal from "@/components/admin/Modal";
 import PageHeader from "@/components/admin/PageHeader";
 import Pagination from "@/components/admin/Pagination";
 import SearchInput from "@/components/admin/SearchInput";
+import StudentFormFields, { type StudentFormValues } from "@/components/admin/StudentFormFields";
 import TableSkeleton from "@/components/admin/TableSkeleton";
 import { apiFetch, apiFetchList } from "@/lib/api";
+import { exportTablePdf } from "@/lib/exportPdf";
 import { majorFullName } from "@/lib/majors";
 import type { Class, Major, Subject, User } from "@/types";
 
@@ -39,19 +41,29 @@ interface TeachingAssignment {
   Class?: Class;
 }
 
-interface NewStudentForm {
-  name: string;
-  email: string;
-  password: string;
-  nis: string;
-  nisn: string;
+interface ManagedStudent extends User {
+  Specialty?: string;
+  TempatLahir?: string;
+  TanggalLahir?: string;
+  JenisKelamin?: string;
 }
 
-const emptyStudentForm: NewStudentForm = { name: "", email: "", password: "", nis: "", nisn: "" };
-
+const UNASSIGNED_CLASS = "__without_class__";
+const emptyStudentForm: StudentFormValues = {
+  name: "",
+  email: "",
+  password: "",
+  nisnNip: "",
+  nis: "",
+  tempatLahir: "",
+  tanggalLahir: "",
+  jenisKelamin: "",
+  classId: "",
+};
 const emptyForm: ClassForm = { name: "", majorId: "", homeroomTeacherId: "" };
 const pageSize = 12;
 const levels: Exclude<ClassLevel, "">[] = ["X", "XI", "XII"];
+const studentPageSize = 15;
 
 function EditIcon() {
   return (
@@ -106,13 +118,17 @@ function AdminClassesContent() {
   const [classes, setClasses] = useState<Class[]>([]);
   const [majors, setMajors] = useState<Major[]>([]);
   const [teachers, setTeachers] = useState<User[]>([]);
-  const [students, setStudents] = useState<User[]>([]);
+  const [students, setStudents] = useState<ManagedStudent[]>([]);
   const [teachingAssignments, setTeachingAssignments] = useState<TeachingAssignment[]>([]);
+  const [activeTab, setActiveTab] = useState<"students" | "classes">(() =>
+    searchParams.get("tab") === "students" ? "students" : "classes",
+  );
   const [majorFilter, setMajorFilter] = useState(() => searchParams.get("jurusan") ?? "");
   const [levelFilter, setLevelFilter] = useState<ClassLevel>("");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
+  const [studentsLoaded, setStudentsLoaded] = useState(false);
   const [pageError, setPageError] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState<Class | null>(null);
@@ -125,13 +141,23 @@ function AdminClassesContent() {
   const [studentSearch, setStudentSearch] = useState("");
   const [studentStatusFilter, setStudentStatusFilter] = useState<StudentStatusFilter>("all");
   const [assignmentFilter, setAssignmentFilter] = useState<AssignmentFilter>("all");
-  const [isAddingStudent, setIsAddingStudent] = useState(false);
-  const [newStudent, setNewStudent] = useState<NewStudentForm>(emptyStudentForm);
+  const [studentMajorFilter, setStudentMajorFilter] = useState("");
+  const [studentClassFilter, setStudentClassFilter] = useState("");
+  const [studentPage, setStudentPage] = useState(1);
+  const [isExportingStudents, setIsExportingStudents] = useState(false);
+  const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<ManagedStudent | null>(null);
+  const [studentForm, setStudentForm] = useState<StudentFormValues>(emptyStudentForm);
   const [studentFormError, setStudentFormError] = useState("");
   const [isSavingStudent, setIsSavingStudent] = useState(false);
+  const [studentDetail, setStudentDetail] = useState<ManagedStudent | null>(null);
+  const [classAssignmentStudent, setClassAssignmentStudent] = useState<ManagedStudent | null>(null);
+  const [classAssignmentId, setClassAssignmentId] = useState("");
+  const [isAssigningClass, setIsAssigningClass] = useState(false);
 
   async function loadData() {
     setIsLoading(true);
+    setStudentsLoaded(false);
     const [classesResult, majorsResult, usersResult, teachingResult] = await Promise.allSettled([
       apiFetchList<Class>("/api/admin/classes"),
       apiFetchList<Major>("/api/admin/majors"),
@@ -147,6 +173,7 @@ function AdminClassesContent() {
     if (usersResult.status === "fulfilled") {
       setTeachers(usersResult.value.filter((user) => user.RoleID === 2));
       setStudents(usersResult.value.filter((user) => user.RoleID === 3));
+      setStudentsLoaded(true);
     } else {
       failures.push(getErrorMessage(usersResult.reason, "Daftar pengguna gagal dimuat."));
     }
@@ -181,6 +208,44 @@ function AdminClassesContent() {
   const pageCount = Math.max(1, Math.ceil(filteredClasses.length / pageSize));
   const safePage = Math.min(currentPage, pageCount);
   const visibleClasses = filteredClasses.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const studentRows = students.map((student) => {
+    const schoolClass = classes.find((item) => item.ID === student.ClassID);
+    const major = schoolClass?.MajorID == null ? undefined : majorsById.get(schoolClass.MajorID);
+    return {
+      student,
+      className: schoolClass?.ClassName ?? "-",
+      majorName: major?.MajorName ?? "-",
+      majorId: schoolClass?.MajorID ?? null,
+    };
+  });
+  const normalizedAllStudentSearch = studentSearch.trim().toLocaleLowerCase();
+  const filteredStudentRows = studentRows.filter(({ student, majorId }) => {
+    const matchesSearch = student.Name.toLocaleLowerCase().includes(normalizedAllStudentSearch) ||
+      (student.NIS ?? "").toLocaleLowerCase().includes(normalizedAllStudentSearch);
+    const matchesMajor = !studentMajorFilter || String(majorId ?? "") === studentMajorFilter;
+    const matchesClass = !studentClassFilter ||
+      (studentClassFilter === UNASSIGNED_CLASS
+        ? student.ClassID == null
+        : student.ClassID === Number(studentClassFilter));
+    return matchesSearch && matchesMajor && matchesClass;
+  });
+  const studentPageCount = Math.max(1, Math.ceil(filteredStudentRows.length / studentPageSize));
+  const safeStudentPage = Math.min(studentPage, studentPageCount);
+  const visibleStudentRows = filteredStudentRows.slice((safeStudentPage - 1) * studentPageSize, safeStudentPage * studentPageSize);
+  const filteredStudentClassCount = new Set(
+    filteredStudentRows.flatMap(({ student }) => student.ClassID == null ? [] : [student.ClassID]),
+  ).size;
+  const studentClassGroups = (["X", "XI", "XII"] as const)
+    .map((level) => ({
+      level,
+      classes: classes
+        .filter((schoolClass) => {
+          const matchesMajor = !studentMajorFilter || String(schoolClass.MajorID ?? "") === studentMajorFilter;
+          return matchesMajor && getClassLevel(schoolClass.ClassName) === level;
+        })
+        .sort((left, right) => left.ClassName.localeCompare(right.ClassName, "id")),
+    }))
+    .filter((group) => group.classes.length > 0);
   const selectedClassStudents = selectedClass
     ? students.filter((student) => student.ClassID === selectedClass.ID)
     : [];
@@ -202,13 +267,6 @@ function AdminClassesContent() {
     count: classes.filter((schoolClass) => schoolClass.MajorID === major.ID).length,
   }));
 
-  function openAddModal() {
-    setEditingClass(null);
-    setForm(emptyForm);
-    setFormErrors({});
-    setIsModalOpen(true);
-  }
-
   function openEditModal(schoolClass: Class) {
     setEditingClass(schoolClass);
     setForm({
@@ -226,6 +284,7 @@ function AdminClassesContent() {
     const errors: ClassFormErrors = {};
     if (!normalizedName) errors.name = "Nama kelas wajib diisi.";
     if (!form.majorId) errors.majorId = "Pilih jurusan untuk kelas ini.";
+    if (!editingClass) errors.request = "Pembuatan kelas manual tidak tersedia.";
     setFormErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
@@ -237,19 +296,11 @@ function AdminClassesContent() {
     };
 
     try {
-      if (editingClass) {
-        await apiFetch(`/api/admin/classes/${editingClass.ID}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-      } else {
-        await apiFetch("/api/admin/classes", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-      }
+      await apiFetch(`/api/admin/classes/${editingClass!.ID}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
       setIsModalOpen(false);
       await loadData();
     } catch (error) {
@@ -260,7 +311,7 @@ function AdminClassesContent() {
   }
 
   async function handleDelete() {
-    if (!deletingClass) return;
+    if (!deletingClass || !studentsLoaded || studentCount(deletingClass.ID) > 0) return;
 
     setIsDeleting(true);
     setPageError("");
@@ -275,42 +326,129 @@ function AdminClassesContent() {
     }
   }
 
-  async function handleAddStudent(event: FormEvent<HTMLFormElement>) {
+  function openAddStudent(classId: string) {
+    setEditingStudent(null);
+    setStudentForm({ ...emptyStudentForm, classId });
+    setStudentFormError("");
+    setIsStudentModalOpen(true);
+    setSelectedClass(null);
+  }
+
+  function openEditStudent(student: ManagedStudent) {
+    setEditingStudent(student);
+    setStudentForm({
+      name: student.Name,
+      email: student.Email,
+      password: "",
+      nisnNip: student.NISN_NIP ?? "",
+      nis: student.NIS ?? "",
+      tempatLahir: student.TempatLahir ?? "",
+      tanggalLahir: student.TanggalLahir?.slice(0, 10) ?? "",
+      jenisKelamin: student.JenisKelamin ?? "",
+      classId: student.ClassID == null ? "" : String(student.ClassID),
+    });
+    setStudentFormError("");
+    setIsStudentModalOpen(true);
+  }
+
+  async function handleSaveStudent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedClass) return;
-    if (!newStudent.name.trim() || !newStudent.email.trim() || !newStudent.password.trim()) {
-      setStudentFormError("Nama, email, dan password wajib diisi.");
+    if (!studentForm.name.trim()) {
+      setStudentFormError("Nama lengkap wajib diisi.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(studentForm.email.trim())) {
+      setStudentFormError("Masukkan alamat email yang valid.");
+      return;
+    }
+    if (!editingStudent && !studentForm.password.trim()) {
+      setStudentFormError("Password wajib diisi.");
       return;
     }
 
     setIsSavingStudent(true);
     setStudentFormError("");
     try {
-      await apiFetch("/api/admin/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newStudent.name.trim(),
-          email: newStudent.email.trim(),
-          password: newStudent.password,
-          role_id: 3,
-          nisn_nip: newStudent.nisn.trim(),
-          nis: newStudent.nis.trim(),
-          tempat_lahir: "",
-          tanggal_lahir: "",
-          jenis_kelamin: "",
-          specialty: "",
-          class_id: selectedClass.ID,
-        }),
-      });
-      setIsAddingStudent(false);
-      setNewStudent(emptyStudentForm);
+      const body = {
+        name: studentForm.name.trim(),
+        email: studentForm.email.trim(),
+        role_id: 3,
+        nisn_nip: studentForm.nisnNip.trim(),
+        nis: studentForm.nis.trim(),
+        tempat_lahir: studentForm.tempatLahir.trim(),
+        tanggal_lahir: studentForm.tanggalLahir,
+        jenis_kelamin: studentForm.jenisKelamin,
+        specialty: "",
+        class_id: studentForm.classId ? Number(studentForm.classId) : null,
+        ...(studentForm.password ? { password: studentForm.password } : {}),
+      };
+      await apiFetch(
+        editingStudent ? `/api/admin/users/${encodeURIComponent(editingStudent.ID)}` : "/api/admin/users",
+        {
+          method: editingStudent ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      setIsStudentModalOpen(false);
+      setStudentForm(emptyStudentForm);
+      setEditingStudent(null);
       setStudentFormError("");
       await loadData();
     } catch (error) {
-      setStudentFormError(getErrorMessage(error, "Siswa gagal ditambahkan."));
+      setStudentFormError(getErrorMessage(error, "Data siswa gagal disimpan."));
     } finally {
       setIsSavingStudent(false);
+    }
+  }
+
+  function openClassAssignment(student: ManagedStudent) {
+    setClassAssignmentStudent(student);
+    setClassAssignmentId(student.ClassID == null ? "" : String(student.ClassID));
+    setPageError("");
+  }
+
+  async function handleAssignClass(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!classAssignmentStudent) return;
+    setIsAssigningClass(true);
+    setPageError("");
+    try {
+      await apiFetch(`/api/admin/students/${encodeURIComponent(classAssignmentStudent.ID)}/class`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ class_id: classAssignmentId ? Number(classAssignmentId) : null }),
+      });
+      setClassAssignmentStudent(null);
+      await loadData();
+    } catch (error) {
+      setPageError(getErrorMessage(error, "Penempatan kelas siswa gagal diperbarui."));
+    } finally {
+      setIsAssigningClass(false);
+    }
+  }
+
+  async function handleExportStudents() {
+    if (filteredStudentRows.length === 0) return;
+    setIsExportingStudents(true);
+    setPageError("");
+    try {
+      await exportTablePdf({
+        title: "Data Siswa",
+        fileName: "data-siswa.pdf",
+        columns: ["Nama", "Email", "NIS", "Kelas", "Jurusan"],
+        rows: filteredStudentRows.map(({ student, className, majorName }) => [
+          student.Name,
+          student.Email,
+          student.NIS || "-",
+          className,
+          majorName,
+        ]),
+      });
+    } catch (error) {
+      setPageError(getErrorMessage(error, "PDF gagal dibuat."));
+    } finally {
+      setIsExportingStudents(false);
     }
   }
 
@@ -319,8 +457,6 @@ function AdminClassesContent() {
     setStudentSearch("");
     setStudentStatusFilter("all");
     setAssignmentFilter("all");
-    setIsAddingStudent(false);
-    setNewStudent(emptyStudentForm);
     setStudentFormError("");
   }
 
@@ -338,17 +474,20 @@ function AdminClassesContent() {
   return (
     <div className="mx-auto max-w-[1440px]">
       <PageHeader
-        actions={(
-          <button
-            className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
-            onClick={openAddModal}
-            type="button"
-          >
-            <span className="size-[18px]"><AddIcon /></span>
-            Tambah Kelas
-          </button>
-        )}
-        description="Atur pembagian kelas, tingkat, jurusan, dan wali kelas."
+        actions={activeTab === "students" ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand/30 bg-white px-4 text-sm font-semibold text-brand-dark transition hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={filteredStudentRows.length === 0 || isExportingStudents}
+              onClick={() => void handleExportStudents()}
+              type="button"
+            >
+              <span className="size-[18px]"><svg aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 17v4h16v-4" /></svg></span>
+              {isExportingStudents ? "Menyiapkan PDF..." : "Export PDF"}
+            </button>
+          </div>
+        ) : undefined}
+        description="Kelola data siswa, kelas, jurusan, wali kelas, dan penugasan akademik."
         eyebrow="Administrasi akademik"
         title="Manajemen Kelas"
       />
@@ -359,6 +498,115 @@ function AdminClassesContent() {
         </p>
       )}
 
+      <div aria-label="Bagian manajemen kelas" className="mb-5 flex flex-wrap gap-2 border-b border-line">
+        {([
+          { id: "classes", label: "Manajemen Kelas" },
+          { id: "students", label: "Daftar Siswa" },
+        ] as const).map((tab) => (
+          <button
+            aria-pressed={activeTab === tab.id}
+            className={`min-h-11 border-b-2 px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${activeTab === tab.id ? "border-brand text-brand-dark" : "border-transparent text-muted hover:text-ink"}`}
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            type="button"
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "students" ? (
+        <section className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm shadow-ink/5">
+          <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 xl:grid-cols-[minmax(240px,1fr)_220px_250px] sm:p-5">
+            <SearchInput
+              label="Cari nama atau NIS"
+              onChange={(value) => {
+                setStudentSearch(value);
+                setStudentPage(1);
+              }}
+              placeholder="Cari nama atau NIS..."
+              value={studentSearch}
+            />
+            <label className="block">
+              <span className="sr-only">Filter jurusan siswa</span>
+              <select className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15" onChange={(event) => {
+                setStudentMajorFilter(event.target.value);
+                setStudentClassFilter("");
+                setStudentPage(1);
+              }} value={studentMajorFilter}>
+                <option value="">Semua jurusan</option>
+                {majors.map((major) => <option key={major.ID} value={major.ID}>{major.MajorName}</option>)}
+              </select>
+            </label>
+            <label className="block">
+              <span className="sr-only">Filter kelas siswa</span>
+              <select className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15" onChange={(event) => {
+                setStudentClassFilter(event.target.value);
+                setStudentPage(1);
+              }} value={studentClassFilter}>
+                <option value="">Semua kelas</option>
+                {studentClassGroups.map((group) => (
+                  <optgroup key={group.level} label={`Tingkat ${group.level}`}>
+                    {group.classes.map((schoolClass) => <option key={schoolClass.ID} value={schoolClass.ID}>{schoolClass.ClassName}</option>)}
+                  </optgroup>
+                ))}
+                <option value={UNASSIGNED_CLASS}>Tanpa kelas</option>
+              </select>
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/80 bg-gradient-to-r from-brand/5 via-surface to-white px-4 py-3 sm:px-5">
+            <p className="text-sm font-semibold text-ink">
+              {filteredStudentRows.length.toLocaleString("id-ID")} siswa
+              <span aria-hidden="true" className="mx-2 text-muted">·</span>
+              {filteredStudentClassCount.toLocaleString("id-ID")} kelas
+            </p>
+            <p className="text-xs text-muted">Hasil sesuai filter saat ini</p>
+          </div>
+          {isLoading ? (
+            <div className="p-5"><TableSkeleton columns={5} rows={8} /></div>
+          ) : filteredStudentRows.length === 0 ? (
+            <EmptyState
+              description={students.length === 0 ? "Belum ada akun siswa yang terdaftar." : "Ubah kata pencarian atau filter untuk melihat siswa lainnya."}
+              icon={<svg aria-hidden="true" className="size-6" fill="none" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" strokeWidth="1.7" /><path d="m16 16 4.5 4.5" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" /></svg>}
+              title={students.length === 0 ? "Belum ada data siswa" : "Tidak ada siswa ditemukan"}
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1050px] border-collapse text-left">
+                <thead className="bg-gradient-to-r from-brand/10 via-brand/5 to-surface">
+                  <tr className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+                    <th className="px-5 py-3.5">Nama dan Email</th><th className="px-5 py-3.5">NIS</th><th className="px-5 py-3.5">Kelas</th><th className="px-5 py-3.5">Jurusan</th><th className="px-5 py-3.5 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {visibleStudentRows.map(({ student, className, majorName }) => (
+                    <tr className="transition-colors hover:bg-brand/5" key={student.ID}>
+                      <td className="px-5 py-4">
+                        <p className="text-sm font-semibold text-ink">{student.Name}</p>
+                        <p className="mt-0.5 text-xs text-muted">{student.Email}</p>
+                      </td>
+                      <td className="px-5 py-4 text-sm text-muted">{student.NIS || "-"}</td>
+                      <td className="px-5 py-4 text-sm text-ink">{className}</td>
+                      <td className="px-5 py-4 text-sm text-muted">{majorName}</td>
+                      <td className="px-5 py-4">
+                        <div className="flex justify-end gap-2">
+                          <button className="min-h-9 rounded-lg border border-line px-3 text-xs font-semibold text-ink transition hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand" onClick={() => setStudentDetail(student)} type="button">Detail</button>
+                          <button className="min-h-9 rounded-lg border border-brand/30 px-3 text-xs font-semibold text-brand-dark transition hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand" onClick={() => openEditStudent(student)} type="button">Edit data</button>
+                          <button className="min-h-9 rounded-lg border border-brand/30 px-3 text-xs font-semibold text-brand-dark transition hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand" onClick={() => openClassAssignment(student)} type="button">Atur kelas</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!isLoading && filteredStudentRows.length > 0 && (
+            <Pagination onPageChange={setStudentPage} page={safeStudentPage} pageSize={studentPageSize} total={filteredStudentRows.length} />
+          )}
+        </section>
+      ) : (
+      <>
       <section aria-label="Ringkasan dan distribusi kelas" className="mb-5 grid gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,.95fr)]">
         <div className="grid grid-cols-2 gap-3">
           {[
@@ -462,7 +710,7 @@ function AdminClassesContent() {
           <div className="p-5"><TableSkeleton columns={6} rows={8} /></div>
         ) : filteredClasses.length === 0 ? (
           <EmptyState
-            description={classes.length === 0 ? "Tambahkan kelas untuk mulai mengelola rombongan belajar." : "Ubah filter atau kata pencarian untuk melihat kelas lainnya."}
+            description={classes.length === 0 ? "Belum ada data kelas. Kelas standar dibuat melalui mekanisme sistem." : "Ubah filter atau kata pencarian untuk melihat kelas lainnya."}
             icon={<svg aria-hidden="true" className="size-6" fill="none" viewBox="0 0 24 24"><path d="M4 5.5h16v14H4zM8 5.5V3.8h8v1.7M8 10h8M8 14h5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" /></svg>}
             title={classes.length === 0 ? "Belum ada data kelas" : "Tidak ada kelas ditemukan"}
           />
@@ -531,11 +779,12 @@ function AdminClassesContent() {
                           <button
                             aria-label={`Hapus kelas ${schoolClass.ClassName}`}
                             className="inline-flex size-9 items-center justify-center rounded-lg border border-line text-muted transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+                            disabled={!studentsLoaded || studentCount(schoolClass.ID) > 0}
                             onClick={() => {
                               setPageError("");
-                              setDeletingClass(schoolClass);
+                              if (studentsLoaded && studentCount(schoolClass.ID) === 0) setDeletingClass(schoolClass);
                             }}
-                            title="Hapus kelas"
+                            title={!studentsLoaded ? "Data siswa belum berhasil dimuat" : studentCount(schoolClass.ID) > 0 ? "Kelas yang digunakan siswa tidak dapat dihapus" : "Hapus kelas"}
                             type="button"
                           >
                             <span className="size-[17px]"><DeleteIcon /></span>
@@ -553,53 +802,16 @@ function AdminClassesContent() {
           <Pagination onPageChange={setCurrentPage} page={safePage} pageSize={pageSize} total={filteredClasses.length} />
         )}
       </section>
+      </>
+      )}
 
-      {selectedClass && (
+      {selectedClass && activeTab === "classes" && (
         <Modal
           maxWidth="max-w-5xl"
-          onClose={() => {
-            if (!isSavingStudent) {
-              setSelectedClass(null);
-              setIsAddingStudent(false);
-            }
-          }}
-          title={isAddingStudent ? `Tambah Siswa · ${selectedClass.ClassName}` : `Detail Kelas ${selectedClass.ClassName}`}
+          onClose={() => setSelectedClass(null)}
+          title={`Detail Kelas ${selectedClass.ClassName}`}
         >
-          {isAddingStudent ? (
-            <form className="mt-6 space-y-4" noValidate onSubmit={handleAddStudent}>
-              <p className="text-sm leading-6 text-muted">
-                Akun siswa baru akan langsung terdaftar di kelas {selectedClass.ClassName}.
-              </p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="class-student-name">Nama lengkap</label>
-                  <input autoComplete="name" className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="class-student-name" onChange={(event) => setNewStudent((current) => ({ ...current, name: event.target.value }))} required value={newStudent.name} />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="class-student-email">Email</label>
-                  <input autoComplete="email" className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="class-student-email" onChange={(event) => setNewStudent((current) => ({ ...current, email: event.target.value }))} required type="email" value={newStudent.email} />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="class-student-password">Password</label>
-                  <input autoComplete="new-password" className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="class-student-password" onChange={(event) => setNewStudent((current) => ({ ...current, password: event.target.value }))} required type="password" value={newStudent.password} />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="class-student-nisn">NISN</label>
-                  <input className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="class-student-nisn" onChange={(event) => setNewStudent((current) => ({ ...current, nisn: event.target.value }))} value={newStudent.nisn} />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="class-student-nis">NIS</label>
-                  <input className="h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" id="class-student-nis" onChange={(event) => setNewStudent((current) => ({ ...current, nis: event.target.value }))} value={newStudent.nis} />
-                </div>
-              </div>
-              {studentFormError && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">{studentFormError}</p>}
-              <div className="flex justify-between gap-3 border-t border-line pt-4">
-                <button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink hover:bg-surface" disabled={isSavingStudent} onClick={() => { setIsAddingStudent(false); setStudentFormError(""); }} type="button">Kembali</button>
-                <button className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60" disabled={isSavingStudent} type="submit">{isSavingStudent ? "Menyimpan..." : "Tambah Siswa"}</button>
-              </div>
-            </form>
-          ) : (
-            <div className="mt-6 max-h-[calc(100dvh-12rem)] space-y-6 overflow-y-auto overscroll-contain pr-1">
+          <div className="mt-6 max-h-[calc(100dvh-12rem)] space-y-6 overflow-y-auto overscroll-contain pr-1">
               <div className="flex flex-col justify-between gap-4 rounded-2xl border border-line/70 bg-gradient-to-r from-brand/10 via-surface to-white p-4 sm:flex-row sm:items-center">
                 <div>
                   <p className="text-sm text-muted">{selectedClassMajor?.MajorName ?? "Jurusan belum ditentukan"}{selectedClassMajor ? ` · ${majorFullName(selectedClassMajor.MajorName)}` : ""}</p>
@@ -652,7 +864,7 @@ function AdminClassesContent() {
                     <h3 className="text-base font-semibold text-ink">Siswa Terdaftar</h3>
                     <p className="mt-1 text-sm text-muted">Cari siswa berdasarkan nama, email, atau NIS.</p>
                   </div>
-                  <button className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand" onClick={() => { setNewStudent(emptyStudentForm); setStudentFormError(""); setIsAddingStudent(true); }} type="button">
+                  <button className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand" onClick={() => openAddStudent(String(selectedClass.ID))} type="button">
                     <span className="size-4"><AddIcon /></span>
                     Tambah Siswa
                   </button>
@@ -696,8 +908,94 @@ function AdminClassesContent() {
               <div className="flex justify-end border-t border-line pt-4">
                 <button className="min-h-10 rounded-lg border border-line px-4 text-sm font-semibold text-ink hover:bg-surface" onClick={() => setSelectedClass(null)} type="button">Tutup detail</button>
               </div>
+          </div>
+        </Modal>
+      )}
+
+      {studentDetail && (
+        <Modal maxWidth="max-w-2xl" onClose={() => setStudentDetail(null)} title="Informasi Lengkap Siswa">
+          <div className="mt-6 space-y-5">
+            <div className="rounded-2xl border border-line/70 bg-gradient-to-r from-brand/10 via-surface to-white p-5">
+              <p className="text-[10px] font-bold uppercase tracking-[.14em] text-brand">Profil siswa</p>
+              <h2 className="mt-1 font-[family-name:var(--font-fraunces)] text-2xl font-semibold text-ink">{studentDetail.Name}</h2>
+              <p className="mt-1 text-sm text-muted">{studentDetail.Email}</p>
             </div>
-          )}
+            <dl className="grid gap-3 sm:grid-cols-2">
+              {[
+                ["NIS", studentDetail.NIS || "-"],
+                ["NISN", studentDetail.NISN_NIP || "-"],
+                ["Kelas", classes.find((item) => item.ID === studentDetail.ClassID)?.ClassName ?? "Tanpa kelas"],
+                ["Jurusan", majorsById.get(classes.find((item) => item.ID === studentDetail.ClassID)?.MajorID ?? 0)?.MajorName ?? "-"],
+                ["Tempat lahir", studentDetail.TempatLahir || "-"],
+                ["Tanggal lahir", studentDetail.TanggalLahir ? new Date(studentDetail.TanggalLahir).toLocaleDateString("id-ID") : "-"],
+                ["Jenis kelamin", studentDetail.JenisKelamin || "-"],
+              ].map(([label, value]) => (
+                <div className="rounded-xl border border-line/80 bg-white p-3.5" key={label}>
+                  <dt className="text-xs font-medium text-muted">{label}</dt>
+                  <dd className="mt-1 text-sm font-semibold text-ink">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="flex justify-end border-t border-line pt-4">
+              <button className="min-h-10 rounded-lg border border-line px-4 text-sm font-semibold text-ink hover:bg-surface" onClick={() => setStudentDetail(null)} type="button">Tutup</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {isStudentModalOpen && (
+        <Modal
+          maxWidth="max-w-3xl"
+          onClose={() => {
+            if (!isSavingStudent) setIsStudentModalOpen(false);
+          }}
+          title={editingStudent ? "Edit Identitas Siswa" : "Tambah Siswa"}
+        >
+          <form className="mt-6 space-y-5" noValidate onSubmit={handleSaveStudent}>
+            {editingStudent && (
+              <p className="rounded-lg border border-brand/15 bg-brand/5 px-3 py-2.5 text-sm text-brand-dark">
+                Email akun hanya dapat diubah dari Manajemen Pengguna. Atur penempatan kelas melalui aksi Atur kelas.
+              </p>
+            )}
+            <StudentFormFields
+              canManageCredentials={!editingStudent}
+              classes={classes}
+              errors={{}}
+              idPrefix="class-student"
+              isEditing={editingStudent !== null}
+              onChange={(field, value) => setStudentForm((current) => ({ ...current, [field]: value }))}
+              showClassField={!editingStudent}
+              values={studentForm}
+            />
+            {studentFormError && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">{studentFormError}</p>}
+            <div className="flex justify-end gap-3 border-t border-line pt-4">
+              <button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink hover:bg-surface disabled:opacity-60" disabled={isSavingStudent} onClick={() => setIsStudentModalOpen(false)} type="button">Batal</button>
+              <button className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60" disabled={isSavingStudent} type="submit">{isSavingStudent ? "Menyimpan..." : editingStudent ? "Simpan Perubahan" : "Tambah Siswa"}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {classAssignmentStudent && (
+        <Modal maxWidth="max-w-lg" onClose={() => {
+          if (!isAssigningClass) setClassAssignmentStudent(null);
+        }} title="Atur Kelas Siswa">
+          <form className="mt-6 space-y-5" noValidate onSubmit={handleAssignClass}>
+            <p className="text-sm text-muted">Pilih kelas untuk {classAssignmentStudent.Name}. Pilih Tanpa kelas untuk melepas penempatan saat ini.</p>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-ink">Kelas</span>
+              <select className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" onChange={(event) => setClassAssignmentId(event.target.value)} value={classAssignmentId}>
+                <option value="">Tanpa kelas</option>
+                {[...classes].sort((left, right) => left.ClassName.localeCompare(right.ClassName, "id")).map((schoolClass) => (
+                  <option key={schoolClass.ID} value={schoolClass.ID}>{schoolClass.ClassName}</option>
+                ))}
+              </select>
+            </label>
+            <div className="flex justify-end gap-3 border-t border-line pt-4">
+              <button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink hover:bg-surface disabled:opacity-60" disabled={isAssigningClass} onClick={() => setClassAssignmentStudent(null)} type="button">Batal</button>
+              <button className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60" disabled={isAssigningClass} type="submit">{isAssigningClass ? "Menyimpan..." : "Simpan Kelas"}</button>
+            </div>
+          </form>
         </Modal>
       )}
 
@@ -706,7 +1004,7 @@ function AdminClassesContent() {
           onClose={() => {
             if (!isSaving) setIsModalOpen(false);
           }}
-          title={editingClass ? "Edit Kelas" : "Tambah Kelas"}
+          title="Edit Kelas"
         >
           <form className="mt-6 space-y-5" noValidate onSubmit={handleSubmit}>
             <div>
