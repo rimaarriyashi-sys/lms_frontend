@@ -1,4 +1,14 @@
-const API_BASE_URL = "http://localhost:8080";
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+const API_BASE_URL = (
+  configuredApiUrl ||
+  (process.env.NODE_ENV === "development" ? "http://localhost:8080" : "")
+).replace(/\/+$/, "");
+
+if (!API_BASE_URL) {
+  throw new Error(
+    "NEXT_PUBLIC_API_URL must be set to configure the NexaEdu API URL outside development.",
+  );
+}
 
 export class ApiError extends Error {
   constructor(
