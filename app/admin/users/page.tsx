@@ -9,7 +9,7 @@ import Pagination from "@/components/admin/Pagination";
 import SearchInput from "@/components/admin/SearchInput";
 import StudentFormFields from "@/components/admin/StudentFormFields";
 import TableSkeleton from "@/components/admin/TableSkeleton";
-import { apiFetch, apiFetchList } from "@/lib/api";
+import { apiFetch, apiFetchList, downloadFile } from "@/lib/api";
 import type { Class as SchoolClass, User } from "@/types";
 
 const roles = [
@@ -49,6 +49,34 @@ interface UserFormErrors {
   roleId?: string;
   password?: string;
   request?: string;
+}
+
+interface TeacherImportPreviewRow {
+  row_number: number;
+  name: string;
+  email: string;
+  nip: string;
+  specialty: string;
+  valid: boolean;
+  errors: string[];
+}
+
+interface TeacherImportPreview {
+  total_rows: number;
+  valid_count: number;
+  invalid_count: number;
+  rows: TeacherImportPreviewRow[];
+}
+
+interface TeacherImportCredential {
+  name: string;
+  email: string;
+  password: string;
+}
+
+interface TeacherImportResult {
+  created_count: number;
+  credentials: TeacherImportCredential[];
 }
 
 const emptyForm: UserForm = {
@@ -134,6 +162,11 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
+function csvCell(value: string): string {
+  const safeValue = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  return `"${safeValue.replace(/"/g, '""')}"`;
+}
+
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -159,6 +192,14 @@ export default function AdminUsersPage() {
   const [deletingUser, setDeletingUser] = useState<ManagedUser | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
+  const [isTeacherImportOpen, setIsTeacherImportOpen] = useState(false);
+  const [teacherImportFile, setTeacherImportFile] = useState<File | null>(null);
+  const [teacherImportPreview, setTeacherImportPreview] = useState<TeacherImportPreview | null>(null);
+  const [teacherImportResult, setTeacherImportResult] = useState<TeacherImportResult | null>(null);
+  const [teacherImportError, setTeacherImportError] = useState("");
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
+  const [isPreviewingTeacherImport, setIsPreviewingTeacherImport] = useState(false);
+  const [isImportingTeachers, setIsImportingTeachers] = useState(false);
 
   async function loadUsers() {
     setIsLoading(true);
@@ -180,6 +221,134 @@ export default function AdminUsersPage() {
     } catch (error) {
       setClassError(getErrorMessage(error, "Daftar kelas gagal dimuat."));
     }
+  }
+
+  function resetTeacherImportState() {
+    setIsTeacherImportOpen(false);
+    setTeacherImportFile(null);
+    setTeacherImportPreview(null);
+    setTeacherImportResult(null);
+    setTeacherImportError("");
+    setIsDownloadingTemplate(false);
+    setIsPreviewingTeacherImport(false);
+    setIsImportingTeachers(false);
+  }
+
+  function openTeacherImport() {
+    resetTeacherImportState();
+    setIsTeacherImportOpen(true);
+  }
+
+  async function handleDownloadTeacherTemplate() {
+    setIsDownloadingTemplate(true);
+    setTeacherImportError("");
+    try {
+      await downloadFile(
+        "/api/admin/users/teachers/import/template",
+        "template-import-guru.xlsx",
+      );
+    } catch (error) {
+      setTeacherImportError(getErrorMessage(error, "Template Excel gagal diunduh."));
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  }
+
+  function handleTeacherImportFileChange(file: File | null) {
+    setTeacherImportPreview(null);
+    setTeacherImportResult(null);
+    setTeacherImportError("");
+    if (!file) {
+      setTeacherImportFile(null);
+      return;
+    }
+    if (!file.name.toLocaleLowerCase().endsWith(".xlsx")) {
+      setTeacherImportFile(null);
+      setTeacherImportError("Pilih file dengan format .xlsx.");
+      return;
+    }
+    if (file.size === 0) {
+      setTeacherImportFile(null);
+      setTeacherImportError("File Excel kosong.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setTeacherImportFile(null);
+      setTeacherImportError("Ukuran file maksimal 10 MB.");
+      return;
+    }
+    setTeacherImportFile(file);
+  }
+
+  async function handlePreviewTeacherImport() {
+    if (!teacherImportFile) return;
+    const formData = new FormData();
+    formData.append("file", teacherImportFile);
+    setIsPreviewingTeacherImport(true);
+    setTeacherImportError("");
+    setTeacherImportPreview(null);
+    setTeacherImportResult(null);
+    try {
+      const response = await apiFetch<{ data: TeacherImportPreview }>(
+        "/api/admin/users/teachers/import/preview",
+        { method: "POST", body: formData },
+      );
+      setTeacherImportPreview(response.data);
+    } catch (error) {
+      setTeacherImportError(getErrorMessage(error, "Pratinjau import Guru gagal."));
+    } finally {
+      setIsPreviewingTeacherImport(false);
+    }
+  }
+
+  async function handleConfirmTeacherImport() {
+    if (!teacherImportFile || !teacherImportPreview ||
+      teacherImportPreview.total_rows === 0 ||
+      teacherImportPreview.invalid_count > 0 ||
+      teacherImportPreview.valid_count !== teacherImportPreview.total_rows) {
+      return;
+    }
+    const formData = new FormData();
+    formData.append("file", teacherImportFile);
+    setIsImportingTeachers(true);
+    setTeacherImportError("");
+    try {
+      const response = await apiFetch<{ data: TeacherImportResult }>(
+        "/api/admin/users/teachers/import",
+        { method: "POST", body: formData },
+      );
+      setTeacherImportResult(response.data);
+      setTeacherImportPreview(null);
+      setTeacherImportFile(null);
+      setRoleFilter(2);
+      setCurrentPage(1);
+      await loadUsers();
+    } catch (error) {
+      setTeacherImportError(getErrorMessage(error, "Import Guru gagal. Tidak ada akun yang dibuat."));
+    } finally {
+      setIsImportingTeachers(false);
+    }
+  }
+
+  function downloadTeacherCredentials() {
+    if (!teacherImportResult) return;
+    const rows = [
+      ["Nama", "Email", "Password Sementara"],
+      ...teacherImportResult.credentials.map((credential) => [
+        credential.name,
+        credential.email,
+        credential.password,
+      ]),
+    ];
+    const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "kredensial-guru-sementara.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   }
 
   useEffect(() => {
@@ -386,14 +555,23 @@ export default function AdminUsersPage() {
     <div className="mx-auto max-w-[1440px]">
       <PageHeader
         actions={
-          <button
-            className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
-            onClick={openAddModal}
-            type="button"
-          >
-            <span className="size-[18px]"><AddIcon /></span>
-            Tambah Akun
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg border border-brand/30 bg-white px-4 text-sm font-semibold text-brand-dark transition-colors hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
+              onClick={openTeacherImport}
+              type="button"
+            >
+              Import Guru
+            </button>
+            <button
+              className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:self-auto"
+              onClick={openAddModal}
+              type="button"
+            >
+              <span className="size-[18px]"><AddIcon /></span>
+              Tambah Akun
+            </button>
+          </div>
         }
         description="Kelola akun dan akses pengguna NexaEdu."
         eyebrow="Administrasi pengguna"
@@ -655,6 +833,191 @@ export default function AdminUsersPage() {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {isTeacherImportOpen && (
+        <Modal
+          maxWidth="max-w-5xl"
+          onClose={() => {
+            if (!isDownloadingTemplate && !isPreviewingTeacherImport && !isImportingTeachers) {
+              resetTeacherImportState();
+            }
+          }}
+          title={teacherImportResult ? "Hasil Import Guru" : "Import Guru"}
+        >
+          <div className="mt-5 space-y-5">
+            {!teacherImportResult ? (
+              <>
+                <div className="flex flex-col gap-3 rounded-xl border border-brand/15 bg-brand/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h2 className="text-sm font-semibold text-ink">1. Unduh template Excel</h2>
+                    <p className="mt-1 text-xs leading-5 text-muted">Isi kolom Nama dan Email. NIP serta Specialty boleh dikosongkan.</p>
+                  </div>
+                  <button
+                    className="min-h-10 shrink-0 rounded-lg border border-brand/30 bg-white px-4 text-sm font-semibold text-brand-dark transition hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={isDownloadingTemplate || isPreviewingTeacherImport || isImportingTeachers}
+                    onClick={() => void handleDownloadTeacherTemplate()}
+                    type="button"
+                  >
+                    {isDownloadingTemplate ? "Mengunduh..." : "Unduh Template"}
+                  </button>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-semibold text-ink" htmlFor="teacher-import-file">
+                    2. Pilih file .xlsx
+                  </label>
+                  <input
+                    accept=".xlsx"
+                    className="block min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink file:mr-3 file:rounded-md file:border-0 file:bg-brand/10 file:px-3 file:py-1 file:text-sm file:font-semibold file:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
+                    disabled={isDownloadingTemplate || isPreviewingTeacherImport || isImportingTeachers}
+                    id="teacher-import-file"
+                    onChange={(event) => {
+                      handleTeacherImportFileChange(event.currentTarget.files?.[0] ?? null);
+                      event.currentTarget.value = "";
+                    }}
+                    type="file"
+                  />
+                  <p className="mt-1.5 text-xs text-muted">
+                    Maksimal 10 MB dan 100 baris data. Kolom wajib: Nama, Email, NIP, Specialty.
+                  </p>
+                  {teacherImportFile && (
+                    <p className="mt-2 text-sm text-ink" role="status">
+                      File dipilih: <span className="font-medium">{teacherImportFile.name}</span>
+                    </p>
+                  )}
+                </div>
+
+                {teacherImportError && (
+                  <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">
+                    {teacherImportError}
+                  </p>
+                )}
+
+                <div className="flex justify-end border-t border-line pt-4">
+                  <button
+                    className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={!teacherImportFile || isDownloadingTemplate || isPreviewingTeacherImport || isImportingTeachers}
+                    onClick={() => void handlePreviewTeacherImport()}
+                    type="button"
+                  >
+                    {isPreviewingTeacherImport ? "Memeriksa file..." : "Tampilkan Pratinjau"}
+                  </button>
+                </div>
+
+                {teacherImportPreview && (
+                  <section className="space-y-3 border-t border-line pt-4" aria-live="polite">
+                    <div className="flex flex-wrap gap-3 text-sm">
+                      <p className="rounded-lg bg-brand/5 px-3 py-2 text-brand-dark">
+                        Valid: <strong>{teacherImportPreview.valid_count}</strong>
+                      </p>
+                      <p className={`rounded-lg px-3 py-2 ${teacherImportPreview.invalid_count ? "bg-red-50 text-red-700" : "bg-surface text-muted"}`}>
+                        Bermasalah: <strong>{teacherImportPreview.invalid_count}</strong>
+                      </p>
+                    </div>
+                    <div className="max-h-[45vh] overflow-auto rounded-xl border border-line">
+                      <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+                        <thead className="sticky top-0 bg-surface text-xs font-semibold uppercase tracking-wide text-muted">
+                          <tr>
+                            <th className="px-3 py-3">Baris</th>
+                            <th className="px-3 py-3">Nama</th>
+                            <th className="px-3 py-3">Email</th>
+                            <th className="px-3 py-3">NIP</th>
+                            <th className="px-3 py-3">Specialty</th>
+                            <th className="px-3 py-3">Status / Pesan</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line">
+                          {teacherImportPreview.rows.map((row) => (
+                            <tr className="align-top" key={row.row_number}>
+                              <td className="px-3 py-3 tabular-nums text-muted">{row.row_number}</td>
+                              <td className="px-3 py-3 text-ink">{row.name || "-"}</td>
+                              <td className="px-3 py-3 text-ink">{row.email || "-"}</td>
+                              <td className="px-3 py-3 text-ink">{row.nip || "-"}</td>
+                              <td className="px-3 py-3 text-ink">{row.specialty || "-"}</td>
+                              <td className="px-3 py-3">
+                                {row.valid ? (
+                                  <span className="rounded-full bg-brand/10 px-2 py-1 text-xs font-semibold text-brand-dark">Valid</span>
+                                ) : (
+                                  <ul className="space-y-1 text-xs leading-5 text-red-700">
+                                    {row.errors.map((message, index) => <li key={`${row.row_number}-${index}`}>{message}</li>)}
+                                  </ul>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {teacherImportPreview.invalid_count > 0 && (
+                      <p className="text-sm text-red-700" role="status">
+                        Perbaiki file lalu unggah ulang. Seluruh baris harus valid sebelum import.
+                      </p>
+                    )}
+                    <div className="flex justify-end border-t border-line pt-4">
+                      <button
+                        className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={
+                          isImportingTeachers || isPreviewingTeacherImport ||
+                          teacherImportPreview.total_rows === 0 ||
+                          teacherImportPreview.invalid_count > 0 ||
+                          teacherImportPreview.valid_count !== teacherImportPreview.total_rows
+                        }
+                        onClick={() => void handleConfirmTeacherImport()}
+                        type="button"
+                      >
+                        {isImportingTeachers ? "Membuat akun..." : "Konfirmasi Import"}
+                      </button>
+                    </div>
+                  </section>
+                )}
+              </>
+            ) : (
+              <section className="space-y-4" aria-live="polite">
+                <p className="rounded-lg border border-brand/20 bg-brand/5 px-4 py-3 text-sm text-brand-dark" role="status">
+                  {teacherImportResult.created_count} akun Guru berhasil dibuat. Password sementara hanya ditampilkan pada hasil ini.
+                </p>
+                {teacherImportError && (
+                  <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">
+                    {teacherImportError}
+                  </p>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    className="min-h-10 rounded-lg border border-brand/30 bg-white px-4 text-sm font-semibold text-brand-dark transition hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    onClick={downloadTeacherCredentials}
+                    type="button"
+                  >
+                    Unduh Kredensial CSV
+                  </button>
+                </div>
+                <div className="max-h-[50vh] overflow-auto rounded-xl border border-line">
+                  <table className="w-full min-w-[620px] border-collapse text-left text-sm">
+                    <thead className="sticky top-0 bg-surface text-xs font-semibold uppercase tracking-wide text-muted">
+                      <tr>
+                        <th className="px-4 py-3">Nama</th>
+                        <th className="px-4 py-3">Email</th>
+                        <th className="px-4 py-3">Password Sementara</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {teacherImportResult.credentials.map((credential) => (
+                        <tr key={credential.email}>
+                          <td className="px-4 py-3 text-ink">{credential.name}</td>
+                          <td className="px-4 py-3 text-ink">{credential.email}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-ink">{credential.password}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-xs leading-5 text-muted">
+                  Simpan dan bagikan file kredensial secara aman. Menutup panel ini akan menghapus password sementara dari tampilan.
+                </p>
+              </section>
+            )}
+          </div>
         </Modal>
       )}
 

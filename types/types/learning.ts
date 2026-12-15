@@ -4,7 +4,7 @@ import type { Class, Subject, User } from "@/types";
 
 export interface TeachingItem {
   ID: number;
-  TeacherID: string;
+  TeacherID: string | null;
   SubjectID: number;
   Subject?: Subject;
   ClassID: number;

@@ -152,7 +152,7 @@ export default function ViewerGradesPage() {
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const safePage = Math.min(page, pageCount);
   const visibleRows = filteredRows.slice((safePage - 1) * pageSize, safePage * pageSize);
-  const exportRows = rows.map((row) => [
+  const exportRows = filteredRows.map((row) => [
     row.student_name,
     row.student_nis || "-",
     scoreCell(row.task_avg, row.task_count),
@@ -166,7 +166,7 @@ export default function ViewerGradesPage() {
   const exportFileName = `rekap-nilai-${fileSafe(selectedClass?.ClassName ?? "kelas")}-${fileSafe(selectedSubject?.SubjectName ?? "mapel")}-${fileSafe(semester)}-${fileSafe(academicYear)}.xlsx`;
 
   async function handleExportExcel() {
-    if (rows.length === 0 || !weights) return;
+    if (filteredRows.length === 0 || !weights) return;
     setIsExporting(true);
     setPageError("");
     try {
@@ -184,7 +184,7 @@ export default function ViewerGradesPage() {
           [gradeNotice],
           [],
           ["Nama Siswa", "NIS", "Tugas/Projek", "Kuis", "Ujian", "Nilai Akhir Sementara"],
-          ...rows.map((row) => [
+          ...filteredRows.map((row) => [
             row.student_name,
             row.student_nis || "-",
             row.task_avg === null ? "Belum tersedia" : row.task_avg,
@@ -202,7 +202,7 @@ export default function ViewerGradesPage() {
   }
 
   async function handleExportPdf() {
-    if (rows.length === 0 || !weights) return;
+    if (filteredRows.length === 0 || !weights) return;
     setIsExportingPdf(true);
     setPageError("");
     try {
@@ -233,7 +233,7 @@ export default function ViewerGradesPage() {
               <button
                 type="button"
                 onClick={() => void handleExportExcel()}
-                disabled={rows.length === 0 || isLoadingPreview || isExporting}
+                disabled={filteredRows.length === 0 || isLoadingPreview || isExporting}
                 className="min-h-11 rounded-xl border border-brand/30 bg-white px-4 text-sm font-semibold text-brand-dark shadow-sm transition hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
               >
                 {isExporting ? "Menyiapkan Excel..." : "Download Excel"}
@@ -241,7 +241,7 @@ export default function ViewerGradesPage() {
               <button
                 type="button"
                 onClick={() => void handleExportPdf()}
-                disabled={rows.length === 0 || isLoadingPreview || isExportingPdf}
+                disabled={filteredRows.length === 0 || isLoadingPreview || isExportingPdf}
                 className="min-h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
               >
                 {isExportingPdf ? "Menyiapkan PDF..." : "Download PDF"}

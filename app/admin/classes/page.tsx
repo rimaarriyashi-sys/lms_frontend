@@ -33,7 +33,7 @@ type StudentStatusFilter = "all" | "active" | "inactive";
 
 interface TeachingAssignment {
   ID: number;
-  TeacherID: string;
+  TeacherID: string | null;
   Teacher?: User;
   SubjectID: number;
   Subject?: Subject;
@@ -46,6 +46,33 @@ interface ManagedStudent extends User {
   TempatLahir?: string;
   TanggalLahir?: string;
   JenisKelamin?: string;
+}
+
+interface ClassGenerationResult {
+  processed_count: number;
+  processed_combinations: {
+    major_id: number;
+    major_name: string;
+    level: string;
+    target_count: number;
+    existing_count: number;
+    created_count: number;
+    created_classes: string[];
+  }[];
+  created_count: number;
+  created_classes: {
+    major_id: number;
+    major_name: string;
+    level: string;
+    class_name: string;
+  }[];
+  skipped_count: number;
+  skipped_combinations: {
+    major_id: number;
+    major_name: string;
+    level: string;
+    reason: string;
+  }[];
 }
 
 const UNASSIGNED_CLASS = "__without_class__";
@@ -135,6 +162,13 @@ function AdminClassesContent() {
   const [form, setForm] = useState<ClassForm>(emptyForm);
   const [formErrors, setFormErrors] = useState<ClassFormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
+  const [generateMajorIds, setGenerateMajorIds] = useState<string[]>([]);
+  const [generateLevels, setGenerateLevels] = useState<string[]>([]);
+  const [generateTargetCount, setGenerateTargetCount] = useState("2");
+  const [generateError, setGenerateError] = useState("");
+  const [isGeneratingClasses, setIsGeneratingClasses] = useState(false);
+  const [classGenerationResult, setClassGenerationResult] = useState<ClassGenerationResult | null>(null);
   const [deletingClass, setDeletingClass] = useState<Class | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
@@ -293,6 +327,61 @@ function AdminClassesContent() {
     });
     setFormErrors({});
     setIsModalOpen(true);
+  }
+
+  function toggleGenerateMajor(majorID: string) {
+    setGenerateMajorIds((current) => current.includes(majorID)
+      ? current.filter((id) => id !== majorID)
+      : [...current, majorID]);
+    setGenerateError("");
+  }
+
+  function toggleGenerateLevel(level: string) {
+    setGenerateLevels((current) => current.includes(level)
+      ? current.filter((item) => item !== level)
+      : [...current, level]);
+    setGenerateError("");
+  }
+
+  async function handleGenerateClasses(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isGeneratingClasses) return;
+
+    const targetCount = Number(generateTargetCount);
+    if (generateMajorIds.length === 0) {
+      setGenerateError("Pilih minimal satu jurusan.");
+      return;
+    }
+    if (generateLevels.length === 0) {
+      setGenerateError("Pilih minimal satu tingkat kelas.");
+      return;
+    }
+    if (!Number.isInteger(targetCount) || targetCount < 1 || targetCount > 20) {
+      setGenerateError("Jumlah rombel harus berupa bilangan bulat antara 1 dan 20.");
+      return;
+    }
+
+    setIsGeneratingClasses(true);
+    setGenerateError("");
+    setClassGenerationResult(null);
+    try {
+      const result = await apiFetch<ClassGenerationResult>("/api/admin/classes/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          major_ids: generateMajorIds.map(Number),
+          levels: generateLevels,
+          target_count: targetCount,
+        }),
+      });
+      setClassGenerationResult(result);
+      setIsGenerateModalOpen(false);
+      await loadData();
+    } catch (error) {
+      setGenerateError(getErrorMessage(error, "Generate kelas gagal. Silakan coba kembali."));
+    } finally {
+      setIsGeneratingClasses(false);
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -568,7 +657,24 @@ function AdminClassesContent() {
               {isExportingStudents ? "Menyiapkan PDF..." : "Export PDF"}
             </button>
           </div>
-        ) : undefined}
+        ) : (
+          <button
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isLoading || majors.length === 0 || isGeneratingClasses}
+            onClick={() => {
+              setGenerateMajorIds([]);
+              setGenerateLevels([]);
+              setGenerateTargetCount("2");
+              setGenerateError("");
+              setClassGenerationResult(null);
+              setIsGenerateModalOpen(true);
+            }}
+            type="button"
+          >
+            <span className="size-[18px]"><AddIcon /></span>
+            Generate Kelas Otomatis
+          </button>
+        )}
         description="Kelola data siswa, kelas, jurusan, wali kelas, dan penugasan akademik."
         eyebrow="Administrasi akademik"
         title="Manajemen Kelas"
@@ -583,6 +689,82 @@ function AdminClassesContent() {
         <p className="mb-5 rounded-lg border border-brand/20 bg-brand/5 px-4 py-3 text-sm text-brand-dark" role="status">
           {bulkMoveSuccess}
         </p>
+      )}
+      {activeTab === "classes" && classGenerationResult && (
+        <section className="mb-5 rounded-2xl border border-brand/20 bg-white p-5 shadow-sm shadow-ink/5 sm:p-6" aria-live="polite">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-brand">Hasil generate kelas</p>
+              <h2 className="mt-1 font-[family-name:var(--font-fraunces)] text-xl font-semibold text-ink">
+                {classGenerationResult.created_count} kelas berhasil dibuat
+              </h2>
+            </div>
+            <button
+              aria-label="Tutup ringkasan hasil generate kelas"
+              className="grid size-9 place-items-center rounded-lg border border-line text-muted transition hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              onClick={() => setClassGenerationResult(null)}
+              type="button"
+            >
+              <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 24 24">
+                <path d="m18 6-12 12M6 6l12 12" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
+              </svg>
+            </button>
+          </div>
+          {classGenerationResult.created_count === 0 && (
+            <p className="mt-3 rounded-lg border border-brand/15 bg-brand/5 px-3.5 py-3 text-sm text-brand-dark">
+              {classGenerationResult.processed_count > 0
+                ? "Tidak ada kelas baru yang perlu dibuat pada kombinasi yang diproses karena jumlah kelas yang tersedia sudah memenuhi atau melebihi target."
+                : "Tidak ada kelas yang dibuat karena semua kombinasi pilihan dilewati. Periksa alasan peringatan di bawah."}
+            </p>
+          )}
+          {classGenerationResult.created_classes.length > 0 && (
+            <div className="mt-4">
+              <h3 className="text-sm font-semibold text-ink">Kelas baru</h3>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {classGenerationResult.created_classes.map((schoolClass) => (
+                  <li
+                    className="rounded-full border border-brand/15 bg-brand/5 px-3 py-1.5 text-sm font-medium text-brand-dark"
+                    key={`${schoolClass.major_id}-${schoolClass.class_name}`}
+                  >
+                    {schoolClass.class_name}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {classGenerationResult.processed_combinations.length > 0 && (
+            <div className="mt-4">
+              <h3 className="text-sm font-semibold text-ink">Ringkasan kombinasi diproses</h3>
+              <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                {classGenerationResult.processed_combinations.map((combination) => (
+                  <li
+                    className="rounded-xl border border-line/80 bg-surface/60 px-3.5 py-3 text-sm"
+                    key={`${combination.major_id}-${combination.level}`}
+                  >
+                    <span className="font-semibold text-ink">{combination.level} {combination.major_name}</span>
+                    <span className="mt-1 block text-muted">
+                      {combination.existing_count} tersedia · target {combination.target_count} · {combination.created_count} dibuat
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {classGenerationResult.skipped_combinations.length > 0 && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+              <h3 className="text-sm font-semibold text-amber-900">
+                {classGenerationResult.skipped_count} kombinasi dilewati
+              </h3>
+              <ul className="mt-2 space-y-2">
+                {classGenerationResult.skipped_combinations.map((combination, index) => (
+                  <li className="text-sm text-amber-900" key={`${combination.major_id}-${combination.level}-${index}`}>
+                    <span className="font-semibold">{combination.level} {combination.major_name}:</span> {combination.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
       )}
 
       <div aria-label="Bagian manajemen kelas" className="mb-5 flex flex-wrap gap-2 border-b border-line">
@@ -1186,6 +1368,135 @@ function AdminClassesContent() {
             <div className="flex justify-end gap-3 border-t border-line pt-4">
               <button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink hover:bg-surface disabled:opacity-60" disabled={isAssigningClass} onClick={() => setClassAssignmentStudent(null)} type="button">Batal</button>
               <button className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60" disabled={isAssigningClass} type="submit">{isAssigningClass ? "Menyimpan..." : "Simpan Kelas"}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {isGenerateModalOpen && (
+        <Modal
+          maxWidth="max-w-2xl"
+          onClose={() => {
+            if (!isGeneratingClasses) setIsGenerateModalOpen(false);
+          }}
+          title="Generate Kelas Otomatis"
+        >
+          <form className="mt-6 space-y-5" noValidate onSubmit={(event) => void handleGenerateClasses(event)}>
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold text-ink">Pilih jurusan</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {majors.map((major) => {
+                  const majorID = String(major.ID);
+                  const isSelected = generateMajorIds.includes(majorID);
+                  return (
+                    <label
+                      className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition focus-within:ring-2 focus-within:ring-brand/20 ${isSelected ? "border-brand/40 bg-brand/5" : "border-line bg-white hover:bg-surface"}`}
+                      key={major.ID}
+                    >
+                      <input
+                        checked={isSelected}
+                        className="mt-0.5 size-4 shrink-0 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                        disabled={isGeneratingClasses}
+                        onChange={() => toggleGenerateMajor(majorID)}
+                        type="checkbox"
+                      />
+                      <span className="text-sm">
+                        <span className="block font-semibold text-ink">{major.MajorName}</span>
+                        <span className="mt-0.5 block text-xs text-muted">{majorFullName(major.MajorName)}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold text-ink">Pilih tingkat</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {levels.map((level) => {
+                  const isSelected = generateLevels.includes(level);
+                  return (
+                    <label
+                      className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition focus-within:ring-2 focus-within:ring-brand/20 ${isSelected ? "border-brand/40 bg-brand/5 text-brand-dark" : "border-line bg-white text-ink hover:bg-surface"}`}
+                      key={level}
+                    >
+                      <input
+                        checked={isSelected}
+                        className="size-4 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                        disabled={isGeneratingClasses}
+                        onChange={() => toggleGenerateLevel(level)}
+                        type="checkbox"
+                      />
+                      Tingkat {level}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <label className="block max-w-xs">
+              <span className="mb-1.5 block text-sm font-semibold text-ink">Jumlah akhir rombel per kombinasi</span>
+              <input
+                className="h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
+                disabled={isGeneratingClasses}
+                max={20}
+                min={1}
+                onChange={(event) => {
+                  setGenerateTargetCount(event.target.value);
+                  setGenerateError("");
+                }}
+                required
+                type="number"
+                value={generateTargetCount}
+              />
+              <span className="mt-1 block text-xs text-muted">Masukkan bilangan bulat antara 1 dan 20. Kelas yang sudah ada tidak akan dihapus.</span>
+            </label>
+
+            <section aria-label="Ringkasan konfigurasi generate" className="rounded-xl border border-brand/15 bg-brand/5 p-4">
+              <h3 className="text-sm font-semibold text-brand-dark">Ringkasan pilihan</h3>
+              {generateMajorIds.length > 0 && generateLevels.length > 0 && Number(generateTargetCount) > 0 ? (
+                <>
+                  <p className="mt-1.5 text-sm text-ink">
+                    Target <strong>{generateTargetCount} rombel</strong> untuk {generateMajorIds.length * generateLevels.length} kombinasi jurusan dan tingkat:
+                  </p>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {generateMajorIds.flatMap((majorID) => {
+                      const major = majors.find((item) => String(item.ID) === majorID);
+                      return major ? generateLevels.map((level) => (
+                        <li className="rounded-full border border-brand/15 bg-white px-3 py-1 text-xs font-medium text-brand-dark" key={`${majorID}-${level}`}>
+                          {level} {major.MajorName}
+                        </li>
+                      )) : [];
+                    })}
+                  </ul>
+                </>
+              ) : (
+                <p className="mt-1.5 text-sm text-muted">Pilih minimal satu jurusan dan satu tingkat untuk melihat ringkasan konfigurasi.</p>
+              )}
+            </section>
+
+            {generateError && (
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">
+                {generateError}
+              </p>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-4">
+              <button
+                className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-ink transition hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isGeneratingClasses}
+                onClick={() => setIsGenerateModalOpen(false)}
+                type="button"
+              >
+                Batal
+              </button>
+              <button
+                className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isGeneratingClasses || generateMajorIds.length === 0 || generateLevels.length === 0}
+                type="submit"
+              >
+                {isGeneratingClasses ? "Membuat kelas..." : "Generate Kelas"}
+              </button>
             </div>
           </form>
         </Modal>

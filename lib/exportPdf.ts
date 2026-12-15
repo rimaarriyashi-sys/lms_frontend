@@ -97,5 +97,5 @@ export async function exportTablePdf({
   doc.setTextColor(38, 36, 40);
   doc.text(`Total data: ${rows.length} baris`, 14, summaryY);
 
-  doc.save(fileName);
+  await doc.save(fileName);
 }

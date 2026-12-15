@@ -7,17 +7,28 @@ import { apiFetch } from "@/lib/api";
 import { clearAuth, getRoleId } from "@/lib/auth";
 import type { User } from "@/types";
 
-const navigation = [
-  { label: "Ringkasan", href: "/viewer", icon: "dashboard" },
-  { label: "Rekap Nilai", href: "/viewer/grades", icon: "grades" },
-  { label: "Tugas dan Projek", href: "/viewer/assignments", icon: "assignments" },
-  { label: "Pembuat Kuis dan Ujian", href: "/viewer/quizzes", icon: "quizzes" },
+const curriculumNavigation = [
+  { label: "Dashboard Akademik", href: "/viewer", icon: "dashboard" },
   { label: "Data Guru", href: "/viewer/teachers", icon: "teachers" },
   { label: "Data Siswa", href: "/viewer/students", icon: "students" },
+  { label: "Kelas & Jurusan", href: "/viewer#classes", icon: "classes" },
+  { label: "Monitoring Pembelajaran", href: "/viewer/activities", icon: "activities" },
+  { label: "Monitoring Nilai", href: "/viewer/grades", icon: "grades" },
+] as const;
+
+const principalNavigation = [
+  { label: "Dashboard Sekolah", href: "/viewer", icon: "dashboard" },
+  { label: "Data Guru", href: "/viewer/teachers", icon: "teachers" },
+  { label: "Data Siswa", href: "/viewer/students", icon: "students" },
+  { label: "Kelas & Jurusan", href: "/viewer#classes", icon: "classes" },
+  { label: "Performa Akademik", href: "/viewer/grades", icon: "grades" },
+  { label: "Aktivitas Pembelajaran", href: "/viewer/activities", icon: "activities" },
 ] as const;
 
 type ViewerRole = 4 | 5;
-type IconName = (typeof navigation)[number]["icon"];
+type IconName =
+  | (typeof curriculumNavigation)[number]["icon"]
+  | (typeof principalNavigation)[number]["icon"];
 
 function NavigationIcon({ name }: { name: IconName }) {
   const common = {
@@ -35,14 +46,14 @@ function NavigationIcon({ name }: { name: IconName }) {
       return <svg {...common}><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg>;
     case "grades":
       return <svg {...common}><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" /></svg>;
-    case "assignments":
-      return <svg {...common}><path d="M8 4h8M9 3h6v3H9zM6 5H4v16h16V5h-2M8 11h8M8 15h5" /></svg>;
-    case "quizzes":
-      return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.7c-1 .9-1.9 1.3-1.9 2.8M12 17.5v.1" /></svg>;
     case "teachers":
       return <svg {...common}><circle cx="10" cy="8" r="3" /><path d="M4 20a6 6 0 0 1 12 0M17 8h4M19 6v4" /></svg>;
     case "students":
       return <svg {...common}><path d="m2.5 9 9.5-5 9.5 5-9.5 5zM6 11v5c3.5 3 8.5 3 12 0v-5M21.5 9v6" /></svg>;
+    case "classes":
+      return <svg {...common}><path d="M4 5.5h16v14H4zM8 5.5V3.8h8v1.7M8 10h8M8 14h5" /></svg>;
+    case "activities":
+      return <svg {...common}><path d="M4 19V5M4 19h17M8 15l3-4 3 2 5-7" /><path d="M16 6h3v3" /></svg>;
   }
 }
 
@@ -62,7 +73,9 @@ export default function ViewerLayout({ children }: { children: ReactNode }) {
   const [userName, setUserName] = useState("");
   const [profileError, setProfileError] = useState("");
   const [mobileMenuForPath, setMobileMenuForPath] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState("");
   const mobileMenuOpen = mobileMenuForPath === pathname;
+  const navigation = roleId === 5 ? principalNavigation : curriculumNavigation;
 
   useEffect(() => {
     let active = true;
@@ -95,6 +108,16 @@ export default function ViewerLayout({ children }: { children: ReactNode }) {
     };
   }, [router]);
 
+  useEffect(() => {
+    function updateActiveSection() {
+      setActiveSection(window.location.hash.slice(1));
+    }
+
+    updateActiveSection();
+    window.addEventListener("hashchange", updateActiveSection);
+    return () => window.removeEventListener("hashchange", updateActiveSection);
+  }, []);
+
   function handleLogout() {
     clearAuth();
     router.push("/");
@@ -125,17 +148,23 @@ export default function ViewerLayout({ children }: { children: ReactNode }) {
           </span>
         </Link>
         <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/55">Menu utama</p>
-        <nav aria-label="Navigasi Kurikulum dan Kepsek" className="space-y-1.5">
+        <nav aria-label="Navigasi Kurikulum dan Kepsek" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
           {navigation.map((item) => {
-            const active = item.href === "/viewer"
-              ? pathname === item.href
-              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const [itemPath, itemHash] = item.href.split("#");
+            const active = itemHash
+              ? pathname === itemPath && activeSection === itemHash
+              : item.href === "/viewer"
+                ? pathname === item.href && activeSection === ""
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                onClick={() => setMobileMenuForPath(null)}
+                onClick={() => {
+                  setMobileMenuForPath(null);
+                  setActiveSection(itemHash ?? "");
+                }}
                 className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors motion-reduce:transition-none ${active ? "bg-white font-semibold text-brand-dark shadow-sm" : "text-white/80 hover:bg-white/10 hover:text-white"}`}
               >
                 <span className="size-[18px] shrink-0"><NavigationIcon name={item.icon} /></span>

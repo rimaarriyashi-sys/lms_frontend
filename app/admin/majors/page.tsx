@@ -16,7 +16,7 @@ type StudentStatusFilter = "all" | "active" | "inactive";
 
 interface TeachingAssignment {
   ID: number;
-  TeacherID: string;
+  TeacherID: string | null;
   Teacher?: User;
   SubjectID: number;
   Subject?: Subject;
@@ -439,7 +439,7 @@ export default function AdminMajorsPage() {
                                   <li className="flex justify-between gap-2 text-xs" key={assignment.ID}>
                                     <span className="text-ink">{assignment.Subject?.SubjectName ?? `Mapel #${assignment.SubjectID}`}</span>
                                     <span className="text-right text-muted">
-                                      {assignment.Teacher?.Name ?? teachers.find((teacher) => teacher.ID === assignment.TeacherID)?.Name ?? "-"}
+                                      {assignment.Teacher?.Name ?? teachers.find((teacher) => teacher.ID === assignment.TeacherID)?.Name ?? "Guru belum ditentukan"}
                                     </span>
                                   </li>
                                 ))}

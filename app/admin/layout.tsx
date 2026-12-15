@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { Suspense } from "react";
 import { apiFetchList } from "@/lib/api";
 import { clearAuth, getRoleId, getTokenPayload } from "@/lib/auth";
 import type { User } from "@/types";
@@ -18,15 +19,7 @@ const navigation = [
       { label: "Jurusan", href: "/admin/majors", icon: "major" },
     ],
   },
-  {
-    label: "Guru & Mata Pelajaran",
-    icon: "teacher",
-    children: [
-      { label: "Mata Pelajaran", href: "/admin/subjects", icon: "book" },
-      { label: "Pengampu Mapel", href: "/admin/teaching", icon: "teacher" },
-    ],
-  },
-  { label: "Data Guru", href: "/admin/teachers", icon: "teacher" },
+  { label: "Pengelolaan Akademik", href: "/admin/teaching", icon: "teacher" },
 ] as const;
 
 type NavigationIconName =
@@ -72,8 +65,17 @@ function MenuIcon({ close = false }: { close?: boolean }) {
 }
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
+  return (
+    <Suspense fallback={null}>
+      <AdminLayoutContent>{children}</AdminLayoutContent>
+    </Suspense>
+  );
+}
+
+function AdminLayoutContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [userName, setUserName] = useState("Administrator");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -141,10 +143,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </Link>
 
         <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/55">Menu utama</p>
-        <nav aria-label="Navigasi admin" className="space-y-1.5">
+        <nav aria-label="Navigasi admin" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain">
           {navigation.map((item) => {
             if ("children" in item) {
-              const activeChild = item.children.some((child) => pathname.startsWith(child.href));
+              const activeChild = item.children.some((child) =>
+                pathname.startsWith(child.href),
+              );
               const groupId = `admin-group-${item.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
               const isExpanded = expandedGroups[item.label] ?? activeChild;
 
@@ -186,7 +190,11 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               );
             }
 
-            const isActive = item.href === "/admin" ? pathname === item.href : pathname.startsWith(item.href);
+            const [itemPath, itemQuery] = item.href.split("?");
+            const itemTab = new URLSearchParams(itemQuery ?? "").get("tab");
+            const isActive = itemPath === "/admin"
+              ? pathname === itemPath
+              : pathname.startsWith(itemPath) && (!itemTab || searchParams.get("tab") === itemTab);
             return (
               <Link key={item.href} href={item.href} onClick={() => setIsMobileMenuOpen(false)} aria-current={isActive ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none ${isActive ? "bg-white font-semibold text-brand-dark shadow-sm" : "text-white/80 hover:bg-white/10 hover:text-white"}`}>
                 <span className="size-[18px] shrink-0"><NavigationIcon name={item.icon} /></span>
